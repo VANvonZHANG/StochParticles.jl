@@ -771,6 +771,49 @@ function make_non_cnmc_coagulation_jump(kernel, sampling)
     return ConstantRateJump(rate, affect!)
 end
 
+"""Packed index of the unordered pair (i, j), for distinct positive indices."""
+@inline function upper_pair_index(i, j)
+    a, b = minmax(i, j)
+    return (b - 1) * (b - 2) ÷ 2 + a
+end
+
+# Return both the selected bin and the offset inside it. Skip zero-mass
+# bins even at the lower boundary and never fall back to a zero-weight pair.
+@inline function _weighted_bin(indices, weight, target, scale)
+    last_positive = 0
+    for k in indices
+        w = weight(k)
+        isfinite(w) && w >= 0 || throw(DomainError(w, "invalid sampling weight"))
+        w == 0 && continue
+        target < w && return k, target
+        target -= w
+        last_positive = k
+    end
+    # Row sums and individual subtractions can differ by a few ulps.
+    if last_positive > 0 && target <= 8 * length(indices) * eps(scale)
+        return last_positive, prevfloat(float(weight(last_positive)))
+    end
+    error("weights do not cover the sampling threshold")
+end
+
+"""
+    sample_upper_pair(rng, n, total, row_weight, pair_weight)
+
+Draw one unordered pair i < j with probability K[i,j] / total. The functions
+row_weight(i) and pair_weight(i,j) must refer to the same state and return
+the sum over j > i and the individual kernel weight, respectively. Reuse the
+offset within the selected row so only one uniform variate is needed.
+"""
+function sample_upper_pair(rng, n, total, row_weight, pair_weight)
+    n >= 2 || throw(ArgumentError("pair selection needs at least two particles"))
+    isfinite(total) && total > 0 || throw(DomainError(total, "invalid kernel sum"))
+    scale = float(total)
+    target = min(rand(rng) * scale, prevfloat(scale))
+    i, offset = _weighted_bin(1:(n - 1), row_weight, target, scale)
+    j, _ = _weighted_bin((i + 1):n, j -> pair_weight(i, j), offset, scale)
+    return i, j
+end
+
 function apply_coagulation_merge!(
         u, sys, ::Val{A}, process::CoagulationProcess, i, j) where {A}
     cnmc_coagulate!(u, sys, Val(A), i, j)
