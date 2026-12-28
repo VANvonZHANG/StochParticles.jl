@@ -330,6 +330,8 @@ function AyalaTurbulentKernel(epsilon, R_lambda, nu, rho_f, rho_p, g,
         modes = covariance_modes(time, space)
         gravity_ratio = g * fp.tau_k / fp.v_k
         cscale = gravity_ratio^(-0.1886 * exp(20.306 / R_lambda))
+        isfinite(cscale) ||
+            throw(DomainError(R_lambda, "nonfinite Ayala radial distribution scale"))
         rcscale = fp.eta^2 * 20.115 * sqrt((fp.a_0 + pi/8 * gravity_ratio^2) / R_lambda)
         (; fp, space, modes, cscale, rcscale)
     end
@@ -414,7 +416,10 @@ end
     rc2 = flow.rcscale * abs(i.st - j.st)
     c1 = i.st >= j.st ? i.c1 : j.c1
     rdf = ((fp.eta^2 + rc2) / (R^2 + rc2))^(c1 / 2)
-    return 2pi * R^2 * wr * rdf
+    rate = 2pi * R^2 * wr * rdf
+    isfinite(rate) ||
+        throw(DomainError((i.radius, j.radius, k.R_lambda), "nonfinite Ayala collision kernel"))
+    return rate
 end
 
 function (k::AyalaTurbulentKernel{A})(i::SVector{A, Float64}, j::SVector{
