@@ -103,18 +103,20 @@ end
 """
     terminal_velocity_nld(a, rho_p, rho_f, mu_f, g, nu) -> Float64
 
-Terminal velocity with Nonlinear Drag (NLD) correction (Ayala 2008 Part 1, Eq. 3-4).
-For a < 30 μm uses Stokes velocity; for a ≥ 30 μm applies NLD factor.
+Terminal speed with implicit Schiller–Naumann drag (Ayala et al. 2008,
+Part II, Eq. 91). Solve v (1 + 0.15 (2a |v| / ν)^0.687) = v_Stokes.
 """
-function terminal_velocity_nld(
-        a::Float64, rho_p::Float64, rho_f::Float64, mu_f::Float64, g::Float64, nu::Float64)
-    v_g = terminal_velocity_stokes(a, rho_p, rho_f, mu_f, g)
-    if a < 30.0e-6
-        return v_g
+function terminal_velocity_nld(a, rho_p, rho_f, mu_f, g, nu)
+    stokes = terminal_velocity_stokes(a, rho_p, rho_f, mu_f, g)
+    correction = 0.15 * (2a * abs(stokes) / nu)^0.687
+    ratio = inv(1 + correction)
+    for _ in 1:16
+        drag = correction * ratio^0.687
+        step = (ratio * (1 + drag) - 1) / (1 + 1.687 * drag)
+        ratio -= step
+        abs(step) <= 4eps(Float64) * ratio && break
     end
-    Re_p0 = 2.0 * a * abs(v_g) / nu
-    f_Re = 1.0 + 0.15 * Re_p0^0.687
-    return v_g / f_Re
+    return stokes * ratio
 end
 
 """
@@ -160,24 +162,6 @@ end
 # ---- Ayala turbulent kernel helpers ----
 
 """
-    particle_relaxation_time(a, rho_p, rho_f, mu_f) -> Float64
-
-Particle relaxation time τ_p [s] from Stokes drag.
-"""
-function particle_relaxation_time(a::Float64, rho_p::Float64, rho_f::Float64, mu_f::Float64)
-    return 2.0 * rho_p * a^2 * (1.0 - rho_f / rho_p) / (9.0 * mu_f)
-end
-
-"""
-    nonlinear_drag_factor(Re_p0) -> Float64
-
-Nonlinear drag correction factor f_Re (Ayala 2008 Part 1, Eq. 3).
-"""
-function nonlinear_drag_factor(Re_p0::Float64)
-    return 1.0 + 0.15 * Re_p0^0.687
-end
-
-"""
     AyalaFlowParams
 
 Pre-computed turbulence flow scales for Ayala 2008 parameterization.
@@ -216,140 +200,77 @@ function compute_flow_params(epsilon::Float64, R_lambda::Float64, nu::Float64, g
         tau_k, eta, v_k, u_prime, T_L, L_e, lambda, tau_T, a_0, R_lambda, g)
 end
 
-"""
-    longitudinal_correlation_f2(R, Le, a_0) -> Float64
-
-Longitudinal velocity correlation f₂(R) (Ayala 2008 Part 2, Eq. 63).
-"""
-function longitudinal_correlation_f2(R::Float64, Le::Float64, a_0::Float64)
-    R_over_L = R / Le
-    return 1.0 - a_0 * R_over_L^2 + (a_0 / 2.0) * R_over_L^4
-end
-
-"""
-    compute_variance_sigma2(tau_p1, tau_p2, v_p1, v_p2, R, fp::AyalaFlowParams) -> Float64
-
-Compute variance σ² of radial relative velocity (Ayala 2008 Part 2, Eq. 69-78).
-
-Reference: Ayala et al. (2008) Part 2, New Journal of Physics 10, 075016.
-"""
-function compute_variance_sigma2(
-        tau_p1::Float64, tau_p2::Float64, v_p1::Float64, v_p2::Float64,
-        R::Float64, fp::AyalaFlowParams)
-    # Stokes numbers
-    St_1 = tau_p1 / fp.tau_k
-    St_2 = tau_p2 / fp.tau_k
-
-    # Correlation parameter
-    f2 = longitudinal_correlation_f2(R, fp.L_e, fp.a_0)
-
-    # Fluid-phase contribution (shear + acceleration)
-    sigma2_fluid = (2.0 / 3.0) * fp.u_prime^2 * (1.0 - f2)
-
-    # Particle-phase correction for finite inertia
-    beta_st = sqrt(St_1 * St_2) / (1.0 + sqrt(St_1 * St_2))
-    sigma2_particle = beta_st * sigma2_fluid
-
-    # Gravity-shear coupling (cross term)
-    v_diff = abs(v_p1 - v_p2)
-    sigma2_grav = v_diff^2 / 3.0
-
-    # Total variance
-    return sigma2_fluid + sigma2_particle + sigma2_grav
-end
-
-"""
-    _kernel_brown_impl(vol_i, den_i, vol_j, den_j, T, mu_f, gasfreepath, kb, rad_i, rad_j)
-
-Jacobson (2005) Eq. 15.33 — full transition-regime Brownian coagulation kernel.
-Direct port of PartMC's kernel_brown_helper.
-"""
-function _kernel_brown_impl(vol_i, den_i, vol_j, den_j,
-        T, mu_f, gasfreepath, kb, rad_i, rad_j)
-    # --- Particle i ---
-    Kn_i = gasfreepath / rad_i
-    Cc_i = 1.0 + Kn_i * (1.249 + 0.42 * exp(-0.87 / Kn_i))
-    diffus_i = (kb * T * Cc_i) / (6.0 * pi * rad_i * mu_f)
-    speedsq_i = 8.0 * kb * T / (pi * den_i * vol_i)
-    freepath_i = 8.0 * diffus_i / (pi * sqrt(speedsq_i))
-    tmp1_i = (2.0 * rad_i + freepath_i)^3
-    tmp2_i = (4.0 * rad_i^2 + freepath_i^2)^1.5
-    deltasq_i = ((tmp1_i - tmp2_i) / (6.0 * rad_i * freepath_i) - 2.0 * rad_i)^2
-
-    # --- Particle j ---
-    Kn_j = gasfreepath / rad_j
-    Cc_j = 1.0 + Kn_j * (1.249 + 0.42 * exp(-0.87 / Kn_j))
-    diffus_j = (kb * T * Cc_j) / (6.0 * pi * rad_j * mu_f)
-    speedsq_j = 8.0 * kb * T / (pi * den_j * vol_j)
-    freepath_j = 8.0 * diffus_j / (pi * sqrt(speedsq_j))
-    tmp1_j = (2.0 * rad_j + freepath_j)^3
-    tmp2_j = (4.0 * rad_j^2 + freepath_j^2)^1.5
-    deltasq_j = ((tmp1_j - tmp2_j) / (6.0 * rad_j * freepath_j) - 2.0 * rad_j)^2
-
-    # --- Full kernel (Jacobson Eq. 15.33) ---
-    rad_sum = rad_i + rad_j
-    diffus_sum = diffus_i + diffus_j
-    tmp1 = rad_sum / (rad_sum + sqrt(deltasq_i + deltasq_j))
-    tmp2 = 4.0 * diffus_sum / (rad_sum * sqrt(speedsq_i + speedsq_j))
-
-    return 4.0 * pi * rad_sum * diffus_sum / (tmp1 + tmp2)
-end
-
-function (kernel::BrownianKernel{A})(μ_i::SVector{A, Float64}, μ_j::SVector{
-        A, Float64}) where {A}
-    # Particle volumes and bulk densities
-    V_i = sum(μ_i[k] / kernel.densities[k] for k in 1:A)
-    V_j = sum(μ_j[k] / kernel.densities[k] for k in 1:A)
-    rho_i = sum(μ_i) / V_i
-    rho_j = sum(μ_j) / V_j
-
-    # Geometric radii (spherical assumption)
-    r_i = cbrt(3.0 * V_i / (4.0 * pi))
-    r_j = cbrt(3.0 * V_j / (4.0 * pi))
-
-    if r_i <= 0.0 || r_j <= 0.0
-        return 0.0
+# Signed exponential modes of the two-scale correlation (Eqs. 57, 58, 63).
+# The negative discriminant gives the real damped sinusoid via conjugate poles.
+function correlation_modes(scale, ratio_squared)
+    discriminant = 1 - 2ratio_squared
+    # At a repeated pole, evaluate the continuous limit from the conjugate side.
+    # This perturbation of the squared scale ratio is below 1e-13.
+    root = if abs(discriminant) < 1e-13
+        complex(0.0, sqrt(1e-13))
+    elseif discriminant < 0
+        sqrt(complex(discriminant))
+    else
+        sqrt(discriminant)
     end
+    plus = 1 + root
+    minus = 2ratio_squared / plus
+    return ((weight = plus / (2root), rate = 2 / (plus * scale)),
+        (weight = -minus / (2root), rate = 2 / (minus * scale)))
+end
 
-    return _kernel_brown_impl(V_i, rho_i, V_j, rho_j,
-        kernel.T, kernel.mu_f, kernel.gasfreepath, kernel.kb,
-        r_i, r_j)
+function covariance_modes(time, space)
+    # When just the spatial poles are conjugate, their contributions are
+    # conjugate as well. Taking twice the real part halves pair evaluations.
+    if first(time).rate isa Real && !(first(space).rate isa Real)
+        return map(
+            t -> (weight = 2t.weight * first(space).weight,
+                time = t.rate, space = first(space).rate), time)
+    end
+    return Tuple((weight = t.weight * x.weight, time = t.rate, space = x.rate)
+    for t in time for x in space)
+end
+
+# 1-f(R), with the exact Taylor-scale curvature preserved for tiny particles.
+function contact_decorrelation(R, fp, space)
+    x = R / fp.lambda
+    if maximum(m -> abs(m.rate), space) * R < 0.01
+        z = fp.L_e * R / fp.lambda^2
+        return 0.5x^2 * (1 - z/3 + (z^2 - x^2)/12 -
+                         z * (z^2 - 2x^2)/60)
+    end
+    return -sum(m -> real(m.weight * expm1(-R * m.rate)), space)
+end
+
+function brownian_particle(k::BrownianKernel{A}, mass::SVector{A, Float64}) where {A}
+    volume = sum(mass ./ k.densities)
+    radius = cbrt(3volume / (4pi))
+    radius <= 0 && return (radius = 0.0, diffus = 0.0, delta2 = 0.0, speed2 = 0.0)
+    kn = k.gasfreepath / radius
+    slip = 1 + kn * (1.249 + 0.42 * exp(-0.87 / kn))
+    diffus = k.kb * k.T * slip / (6pi * radius * k.mu_f)
+    speed2 = 8k.kb * k.T / (pi * sum(mass))
+    path = 8diffus / (pi * sqrt(speed2))
+    delta = ((2radius + path)^3 - (4radius^2 + path^2)^1.5) /
+            (6radius * path) - 2radius
+    return (radius = radius, diffus = diffus, delta2 = delta^2, speed2 = speed2)
+end
+
+@inline function brownian_pair(i, j)
+    (i.radius <= 0 || j.radius <= 0) && return 0.0
+    R = i.radius + j.radius
+    D = i.diffus + j.diffus
+    return 4pi * R * D / (R / (R + sqrt(i.delta2 + j.delta2)) +
+            4D / (R * sqrt(i.speed2 + j.speed2)))
+end
+
+function (k::BrownianKernel{A})(i::SVector{A, Float64}, j::SVector{A, Float64}) where {A}
+    return brownian_pair(brownian_particle(k, i), brownian_particle(k, j))
 end
 
 function (kernel::CompositeKernel{A})(μ_i::SVector{A, Float64}, μ_j::SVector{
         A, Float64}) where {A}
     return kernel.k1(μ_i, μ_j) + kernel.k2(μ_i, μ_j)
-end
-
-"""
-    compute_rdf_g12(St_1, St_2, R, eta, fp::AyalaFlowParams) -> Float64
-
-Radial distribution function g₁₂ (Ayala 2008 Part 2, Eq. 87-90).
-"""
-function compute_rdf_g12(
-        St_1::Float64, St_2::Float64, R::Float64, eta::Float64, fp::AyalaFlowParams)
-    St = max(St_1, St_2)
-
-    # y_St polynomial fit (Part 2, p.38)
-    y_St = -0.1988 * St^4 + 1.5275 * St^3 - 4.2942 * St^2 + 5.3406 * St
-    if y_St < 0.0
-        y_St = 0.0
-    end
-
-    # f3_R and C1 (Eq. 88-89)
-    f3_R = 0.1886 * exp(20.306 / fp.R_lambda)
-    g_ratio = fp.g / (fp.v_k / fp.tau_k)
-    C1 = y_St / g_ratio^f3_R
-
-    # rc computation (Eq. 90)
-    a_0g = fp.a_0 + (π / 8.0) * g_ratio^2
-    F_val = 20.115 * sqrt(a_0g / fp.R_lambda)
-    rc_over_eta_sq = abs(St_2 - St_1) * F_val
-    rc = eta * sqrt(rc_over_eta_sq)
-
-    # g12 (Eq. 87)
-    R_sq = R^2
-    return ((eta^2 + rc^2) / (R_sq + rc^2))^(C1 / 2.0)
 end
 
 """
@@ -382,7 +303,7 @@ Turbulence-enhanced geometric collision kernel following Ayala et al. (2008).
 - `g::Float64` — gravity [m/s²]
 - `densities::SVector{A, Float64}` — per-species densities [kg/m³]
 """
-struct AyalaTurbulentKernel{A} <: CoagulationKernel{A}
+struct AyalaTurbulentKernel{A, F} <: CoagulationKernel{A}
     epsilon::Float64
     R_lambda::Float64
     nu::Float64
@@ -390,86 +311,115 @@ struct AyalaTurbulentKernel{A} <: CoagulationKernel{A}
     rho_p::Float64
     g::Float64
     densities::SVector{A, Float64}
+    flow::F
+end
 
-    function AyalaTurbulentKernel{A}(epsilon, R_lambda, nu, rho_f, rho_p, g,
-            densities::SVector{A, Float64}) where {A}
-        if epsilon <= 0.0
-            throw(DomainError(epsilon, "epsilon must be positive"))
-        end
-        new{A}(epsilon, R_lambda, nu, rho_f, rho_p, g, densities)
+function AyalaTurbulentKernel(epsilon, R_lambda, nu, rho_f, rho_p, g,
+        densities::SVector{A, Float64}) where {A}
+    epsilon, R_lambda, nu, rho_f, rho_p,
+    g = Float64.((epsilon, R_lambda, nu, rho_f, rho_p, g))
+    epsilon >= 0 || throw(DomainError(epsilon, "epsilon must be nonnegative"))
+    R_lambda > 0 || throw(DomainError(R_lambda, "R_lambda must be positive"))
+    flow = if epsilon == 0
+        nothing
+    else
+        g > 0 || throw(DomainError(g, "Ayala RDF requires sedimenting particles (g > 0)"))
+        fp = compute_flow_params(epsilon, R_lambda, nu, g)
+        time = correlation_modes(fp.T_L, (fp.tau_T / fp.T_L)^2)
+        space = correlation_modes(fp.L_e, 2(fp.lambda / fp.L_e)^2)
+        modes = covariance_modes(time, space)
+        gravity_ratio = g * fp.tau_k / fp.v_k
+        cscale = gravity_ratio^(-0.1886 * exp(20.306 / R_lambda))
+        rcscale = fp.eta^2 * 20.115 * sqrt((fp.a_0 + pi/8 * gravity_ratio^2) / R_lambda)
+        (; fp, space, modes, cscale, rcscale)
     end
+    return AyalaTurbulentKernel{A, typeof(flow)}(epsilon, R_lambda, nu,
+        rho_f, rho_p, g, densities, flow)
 end
 
-function AyalaTurbulentKernel(
-        epsilon, R_lambda, nu, rho_f, rho_p, g, densities::SVector{A, Float64}) where {A}
-    AyalaTurbulentKernel{A}(epsilon, R_lambda, nu, rho_f, rho_p, g, densities)
+function AyalaTurbulentKernel{A}(epsilon, R_lambda, nu, rho_f, rho_p, g,
+        densities::SVector{A, Float64}) where {A}
+    return AyalaTurbulentKernel(epsilon, R_lambda, nu, rho_f, rho_p, g, densities)
 end
 
-function CompositeKernel(k1::AyalaTurbulentKernel{A}, k2::AyalaTurbulentKernel{A}) where {A}
-    CompositeKernel{A, AyalaTurbulentKernel{A}, AyalaTurbulentKernel{A}}(k1, k2)
+"""Construct the still-air kernel with the identical settling parameters."""
+function GravitationalKernel(k::AyalaTurbulentKernel)
+    return GravitationalKernel(k.nu * k.rho_f, k.rho_f, k.rho_p, k.g, k.densities)
 end
 
-function (kernel::AyalaTurbulentKernel{A})(μ_i::SVector{A, Float64}, μ_j::SVector{
+# Eq. 73 and 78, normalized by u'^2. Save the exponential integrals used
+# again in the two-particle covariance.
+@inline function single_velocity_mode(m, tau, speed)
+    h = inv(1 + tau * (m.time + speed * m.space))
+    d = 0.5 * speed * tau * m.space * h
+    return (; h, d, variance = real(m.weight * h * (1 - d)))
+end
+
+function ayala_particle(k::AyalaTurbulentKernel{A}, mass::SVector{A, Float64}) where {A}
+    radius = particle_diameter(mass, k.densities) / 2
+    mu = k.rho_f * k.nu
+    velocity = terminal_velocity_nld(radius, k.rho_p, k.rho_f, mu, k.g, k.nu)
+    # Response uses particle inertia; terminal speed additionally includes buoyancy.
+    tau = (2k.rho_p * radius^2 / (9mu)) /
+          (1 + 0.15 * (2radius * abs(velocity) / k.nu)^0.687)
+    k.flow === nothing && return (; radius, tau, velocity)
+    modes = map(m -> single_velocity_mode(m, tau, abs(velocity)), k.flow.modes)
+    variance = sum(m -> m.variance, modes)
+    st = tau / k.flow.fp.tau_k
+    c1 = k.flow.cscale * max(0.0, st * evalpoly(st, (5.3406, -4.2942, 1.5275, -0.1988)))
+    return (; radius, tau, velocity, modes, variance, st, c1)
+end
+
+@inline function gravity_pair(i, j)
+    (i.radius <= 0 || j.radius <= 0) && return 0.0
+    return pi * (i.radius + j.radius)^2 * abs(i.velocity - j.velocity)
+end
+
+# Eq. 72 integrated exactly for one time/space exponential. In the quadrant
+# of look-back times (x,y), the rays x=y and x=q*y, q=v2/v1 ≤ 1, split the
+# absolute values |x-y| and |v1*x-v2*y| into three linear regions. Along each
+# bounding ray the exponential and its first moment integrate analytically.
+# This form includes the corrigendum's (v1-v2)/φ and has no equal-speed pole.
+@inline function cross_velocity_mode(m, i, j, im, jm, q)
+    speed_diff = abs(i.velocity - j.velocity)
+    diagonal = inv(inv(i.tau) + inv(j.tau) + speed_diff * m.space)
+    equal_position = inv(q / i.tau + inv(j.tau) + (1 - q) * m.time)
+    moment = 0.5 * speed_diff * m.space * diagonal
+    sector1 = (diagonal / j.tau) * im.h * (1 - im.d - moment)
+    sector2 = (1 - q) * (diagonal / i.tau) * (equal_position / j.tau) * (1 - moment)
+    sector3 = q * (equal_position / i.tau) * jm.h * (1 - jm.d)
+    return real(m.weight * (sector1 + sector2 + sector3))
+end
+
+@inline function ayala_pair(k::AyalaTurbulentKernel, p1, p2)
+    (p1.radius <= 0 || p2.radius <= 0) && return 0.0
+    k.flow === nothing && return gravity_pair(p1, p2)
+    i, j = abs(p1.velocity) >= abs(p2.velocity) ? (p1, p2) : (p2, p1)
+    R = i.radius + j.radius
+    flow = k.flow
+    fp = flow.fp
+    covariance = if i.tau == j.tau && i.velocity == j.velocity
+        i.variance
+    else
+        q = iszero(i.velocity) ? 1.0 : abs(j.velocity / i.velocity)
+        sum(map((m, im, jm) -> cross_velocity_mode(m, i, j, im, jm, q),
+            flow.modes, i.modes, j.modes))
+    end
+    variance = max(0.0, (i.variance - covariance) + (j.variance - covariance)) +
+               2covariance * contact_decorrelation(R, fp, flow.space)
+    sigma = fp.u_prime * sqrt(max(0.0, variance))
+    speed_diff = abs(i.velocity - j.velocity)
+    wr = sigma == 0 ? speed_diff / 2 :
+         sqrt(2/pi) * sigma * f_ayala(speed_diff / (sqrt(2) * sigma))
+    rc2 = flow.rcscale * abs(i.st - j.st)
+    c1 = i.st >= j.st ? i.c1 : j.c1
+    rdf = ((fp.eta^2 + rc2) / (R^2 + rc2))^(c1 / 2)
+    return 2pi * R^2 * wr * rdf
+end
+
+function (k::AyalaTurbulentKernel{A})(i::SVector{A, Float64}, j::SVector{
         A, Float64}) where {A}
-    # Error handling
-    if kernel.epsilon <= 0.0
-        throw(DomainError(kernel.epsilon, "epsilon must be positive"))
-    end
-    if kernel.R_lambda < 1.0
-        @warn "R_lambda < 1 is outside DNS validation range" R_lambda=kernel.R_lambda
-    end
-
-    a_1 = particle_diameter(μ_i, kernel.densities) / 2.0
-    a_2 = particle_diameter(μ_j, kernel.densities) / 2.0
-    if a_1 <= 0.0 || a_2 <= 0.0
-        return 0.0
-    end
-
-    R = a_1 + a_2
-
-    # Step 1: Particle parameters (with NLD)
-    mu_f = kernel.nu * kernel.rho_f
-    tau_p1_stokes = particle_relaxation_time(a_1, kernel.rho_p, kernel.rho_f, mu_f)
-    tau_p2_stokes = particle_relaxation_time(a_2, kernel.rho_p, kernel.rho_f, mu_f)
-
-    v_g1 = terminal_velocity_stokes(a_1, kernel.rho_p, kernel.rho_f, mu_f, kernel.g)
-    v_g2 = terminal_velocity_stokes(a_2, kernel.rho_p, kernel.rho_f, mu_f, kernel.g)
-
-    Re_p0_1 = 2.0 * a_1 * abs(v_g1) / kernel.nu
-    Re_p0_2 = 2.0 * a_2 * abs(v_g2) / kernel.nu
-    f_Re1 = nonlinear_drag_factor(Re_p0_1)
-    f_Re2 = nonlinear_drag_factor(Re_p0_2)
-
-    tau_p1 = tau_p1_stokes / f_Re1
-    tau_p2 = tau_p2_stokes / f_Re2
-    v_p1 = v_g1 / f_Re1
-    v_p2 = v_g2 / f_Re2
-
-    # Step 2: Turbulence scales
-    fp = compute_flow_params(kernel.epsilon, kernel.R_lambda, kernel.nu, kernel.g)
-
-    # Step 3: Radial relative velocity
-    St_1 = tau_p1 / fp.tau_k
-    St_2 = tau_p2 / fp.tau_k
-
-    if max(St_1, St_2) > 10.0
-        @warn "St > 10 is outside weak-inertia assumption" St_1=St_1 St_2=St_2
-    end
-
-    sigma2 = compute_variance_sigma2(tau_p1, tau_p2, v_p1, v_p2, R, fp)
-    if sigma2 <= 0.0
-        # Fallback: pure gravitational settling (no turbulence)
-        return π * R^2 * abs(v_p1 - v_p2)
-    end
-
-    b = kernel.g * abs(tau_p1 - tau_p2) / (sqrt(sigma2) * sqrt(2.0))
-    wr = sqrt(2.0 / π) * sqrt(sigma2) * f_ayala(b)
-
-    # Step 4: RDF
-    g12 = compute_rdf_g12(St_1, St_2, R, fp.eta, fp)
-
-    # Step 5: Return kernel value
-    return 2.0 * π * R^2 * wr * g12
+    return ayala_pair(k, ayala_particle(k, i), ayala_particle(k, j))
 end
 
 # ---- Atmospheric parameters and kernel factory ----
@@ -516,19 +466,15 @@ end
 """
     make_kernel(params, epsilon, R_lambda, densities) -> CompositeKernel
 
-Create a composite kernel combining Brownian, gravitational, and turbulent
-coagulation with consistent physical parameters.
-
-Returns: `CompositeKernel(K_brown, CompositeKernel(K_grav, K_turb))`
+Create the Brownian + complete Ayala kernel. The Ayala term includes differential
+settling. Its still-air baseline is available through `gravity_pair`.
 """
 function make_kernel(params::AtmosphericParameters, epsilon::Float64, R_lambda::Float64,
         densities::SVector{A, Float64}) where {A}
     K_brown = BrownianKernel(params.T, params.p, densities)
-    K_grav = GravitationalKernel(
-        params.mu_f, params.rho_f, params.rho_p, params.g, densities)
     K_turb = AyalaTurbulentKernel(
         epsilon, R_lambda, params.nu, params.rho_f, params.rho_p, params.g, densities)
-    return CompositeKernel(K_brown, CompositeKernel(K_grav, K_turb))
+    return CompositeKernel(K_brown, K_turb)
 end
 
 # ---- Sampling strategy implementations ----
