@@ -185,103 +185,54 @@ function pair_kernel_value(kernel, μ_i, μ_j)
     return max(kernel(μ_i, μ_j), 0.0)
 end
 
+# Each unordered pair is stored once. Row i contains only partners j > i.
 function initialize_kernel_cache!(
         kernel_cache, row_sums, particles, active_particles, kernel)
-    fill!(kernel_cache, 0.0)
     fill!(row_sums, 0.0)
-    total = 0.0
-    for i in 1:(active_particles - 1)
-        μ_i = particles[i]
-        for j in (i + 1):active_particles
-            value = pair_kernel_value(kernel, μ_i, particles[j])
-            kernel_cache[i, j] = value
-            kernel_cache[j, i] = value
-            row_sums[i] += value
-            row_sums[j] += value
-            total += value
-        end
+    for j in 2:active_particles, i in 1:(j - 1)
+
+        value = pair_kernel_value(kernel, particles[i], particles[j])
+        kernel_cache[StochParticles.upper_pair_index(i, j)] = value
+        row_sums[i] += value
     end
-    return total
+    return sum(@view row_sums[1:active_particles])
 end
 
-function refresh_cache_index!(
-        kernel_cache, row_sums, particles, active_particles, kernel, idx)
-    if idx < 1 || idx > active_particles
-        return nothing
-    end
-    for k in 1:active_particles
-        if k == idx
-            kernel_cache[idx, idx] = 0.0
-        else
-            old_value = kernel_cache[idx, k]
-            new_value = pair_kernel_value(kernel, particles[idx], particles[k])
-            delta = new_value - old_value
-            kernel_cache[idx, k] = new_value
-            kernel_cache[k, idx] = new_value
-            row_sums[idx] += delta
-            row_sums[k] += delta
-        end
-    end
-    row_sums[idx] = max(row_sums[idx], 0.0)
-    return nothing
-end
-
-function zero_cache_index!(kernel_cache, row_sums, active_particles, idx)
-    for k in 1:active_particles
-        k == idx && continue
-        old_value = kernel_cache[idx, k]
-        kernel_cache[idx, k] = 0.0
-        kernel_cache[k, idx] = 0.0
-        row_sums[k] = max(row_sums[k] - old_value, 0.0)
-    end
-    row_sums[idx] = 0.0
-    return nothing
+@inline function replace_kernel_pair!(kernel_cache, row_sums, i, j, value)
+    index = StochParticles.upper_pair_index(i, j)
+    row = min(i, j)
+    # Subtracting the last nonzero weight can leave a negative roundoff residual.
+    row_sums[row] = max(0.0, row_sums[row] + (value - kernel_cache[index]))
+    kernel_cache[index] = value
 end
 
 function sample_pair_from_cache(kernel_cache, row_sums, active_particles, total_kernel_sum)
-    row_target = rand() * 2.0 * total_kernel_sum
-    row_cumulative = 0.0
-    i = active_particles
-    for row_idx in 1:active_particles
-        row_cumulative += row_sums[row_idx]
-        if row_cumulative >= row_target
-            i = row_idx
-            break
-        end
-    end
-
-    partner_target = rand() * row_sums[i]
-    partner_cumulative = 0.0
-    for j in 1:active_particles
-        j == i && continue
-        partner_cumulative += kernel_cache[i, j]
-        if partner_cumulative >= partner_target
-            return i < j ? (i, j) : (j, i)
-        end
-    end
-
-    fallback_j = i == active_particles ? active_particles - 1 : active_particles
-    return i < fallback_j ? (i, fallback_j) : (fallback_j, i)
+    return StochParticles.sample_upper_pair(Random.default_rng(), active_particles,
+        total_kernel_sum, i -> row_sums[i],
+        (i, j) -> kernel_cache[StochParticles.upper_pair_index(i, j)])
 end
 
-function update_after_coagulation!(
-        kernel_cache, row_sums, particles, active_particles, kernel, i, j)
+function update_after_coagulation!(kernel_cache, row_sums, particles, n, kernel, i, j)
     particles[i] += particles[j]
-    if j < active_particles
-        particles[j] = particles[active_particles]
+    if j < n
+        # Move the last particle and reuse its weights with all unchanged particles.
+        particles[j] = particles[n]
+        for k in 1:(n - 1)
+            (k == i || k == j) && continue
+            value = kernel_cache[StochParticles.upper_pair_index(k, n)]
+            replace_kernel_pair!(kernel_cache, row_sums, k, j, value)
+        end
     end
-    particles[active_particles] = zero(particles[i])
-
-    zero_cache_index!(kernel_cache, row_sums, active_particles, active_particles)
-    new_active_particles = active_particles - 1
-
-    refresh_cache_index!(kernel_cache, row_sums, particles, new_active_particles, kernel, i)
-    if j <= new_active_particles
-        refresh_cache_index!(
-            kernel_cache, row_sums, particles, new_active_particles, kernel, j)
+    particles[n] = zero(particles[i])
+    for k in 1:(n - 1)
+        replace_kernel_pair!(kernel_cache, row_sums, k, n, 0.0)
+        k == i && continue
+        value = pair_kernel_value(kernel, particles[i], particles[k])
+        replace_kernel_pair!(kernel_cache, row_sums, i, k, value)
     end
-
-    return new_active_particles
+    # The last active row has no partners, even after accumulated roundoff.
+    row_sums[n - 1] = 0.0
+    return n - 1
 end
 
 function direct_mixing_state_coagulation_records(cfg, initial_particles)
@@ -292,7 +243,7 @@ function direct_mixing_state_coagulation_records(cfg, initial_particles)
             "initial particles length $(length(particles)) must equal n_sim $(cfg.n_sim)"))
 
     kernel = BrownianKernel(cfg.T, cfg.p, cfg.densities)
-    kernel_cache = zeros(Float64, cfg.n_sim, cfg.n_sim)
+    kernel_cache = Vector{Float64}(undef, active_particles * (active_particles - 1) ÷ 2)
     row_sums = zeros(Float64, cfg.n_sim)
     total_kernel_sum = initialize_kernel_cache!(
         kernel_cache, row_sums, particles, active_particles, kernel)
@@ -314,7 +265,7 @@ function direct_mixing_state_coagulation_records(cfg, initial_particles)
                 kernel_cache, row_sums, active_particles, total_kernel_sum)
             active_particles = update_after_coagulation!(
                 kernel_cache, row_sums, particles, active_particles, kernel, i, j)
-            total_kernel_sum = 0.5 * sum(@view row_sums[1:active_particles])
+            total_kernel_sum = sum(@view row_sums[1:active_particles])
         end
         current_time = save_time
         records[save_idx] = mixing_state_record(save_time, particles, active_particles, cfg)
@@ -329,6 +280,7 @@ function case_attributes(cfg::MixingStateCoagulationConfig)
         "n_sim" => cfg.n_sim,
         "volume" => cfg.volume,
         "coagulation_method" => "direct_ssa_kernel_cache_non_cnmc",
+        "pair_selection" => "sample_upper_pair (upper triangle, one uniform draw)",
         "t_start" => Float64(cfg.tspan[1]),
         "t_end" => Float64(cfg.tspan[2]),
         "saveat" => cfg.saveat,
@@ -364,26 +316,24 @@ function run_replicate!(case_group, cfg::MixingStateCoagulationConfig, replicate
     return nothing
 end
 
-function main()
+function main(h5_path = joinpath(example_data_dir(), MIXING_BASENAME * ".h5"))
+    ispath(h5_path) &&
+        throw(ArgumentError("Refusing to overwrite $h5_path. Supply a new HDF5 path."))
     cfg = MixingStateCoagulationConfig()
     n_replicates = example_replicates()
-    h5_path = joinpath(example_data_dir(), MIXING_BASENAME * ".h5")
-    recreate_h5(
-        h5_path;
-        scene_name = MIXING_BASENAME,
-        n_replicates = n_replicates,
-        notes = cfg.notes
-    )
-
-    h5open(h5_path, "r+") do file
-        case_group = ensure_case_group(
-            file,
-            MIXING_BASENAME;
-            attrs_dict = case_attributes(cfg)
-        )
-        for replicate_idx in 1:n_replicates
-            run_replicate!(case_group, cfg, replicate_idx)
+    parent = mkpath(dirname(abspath(h5_path)))
+    mktempdir(parent) do stage
+        temporary = joinpath(stage, basename(h5_path))
+        recreate_h5(temporary; scene_name = MIXING_BASENAME,
+            n_replicates = n_replicates, notes = cfg.notes)
+        h5open(temporary, "r+") do file
+            case_group = ensure_case_group(
+                file, MIXING_BASENAME; attrs_dict = case_attributes(cfg))
+            for replicate_idx in 1:n_replicates
+                run_replicate!(case_group, cfg, replicate_idx)
+            end
         end
+        mv(temporary, h5_path)
     end
 
     println("Wrote mixing state coagulation simulation to $h5_path")
@@ -391,5 +341,5 @@ function main()
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    main()
+    isempty(ARGS) ? main() : main(only(ARGS))
 end
