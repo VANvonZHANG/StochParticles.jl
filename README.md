@@ -13,7 +13,7 @@
 - **Compile-time specialization** — species count is a type parameter; all inner loops are fully type-stable
 - **CNMC particle management** — Constant Number Monte Carlo with mass-conserving merge, clone, and volume rescale
 - **Pluggable coagulation kernels** — Brownian diffusion, composable kernels, and extensible sampling strategies
-- **SciML integration** — produces standard `JumpProblem` objects solvable with `Tsit5()`, `SSC1()`, or any SciML algorithm
+- **SciML integration** — constructs SciML `JumpProblem` objects for compatible time integrators
 
 ## Installation
 
