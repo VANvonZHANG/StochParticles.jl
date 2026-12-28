@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
@@ -14,6 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
+from matplotlib.ticker import MaxNLocator, NullFormatter
 
 from analysis.coagulation_analysis import normalized_number
 from analysis.figure_style import (
@@ -30,11 +33,7 @@ from analysis.mixing_state_analysis import (
     mixing_index,
     optical_error_series,
 )
-from analysis.smoothing import (
-    dense_log_grid,
-    linear_edges_from_centers,
-    log_edges_from_centers,
-)
+from analysis.smoothing import dense_log_grid
 from analysis.stochparticles_io import DATA_DIR, FIG_DIR, ReplicateData, read_scene
 
 
@@ -55,8 +54,8 @@ PANEL_PATHS = {
 FRACTION_KDE_GRID = np.linspace(0.0, 1.0, 101)
 FRACTION_KDE_BANDWIDTH = 0.025
 DIAMETER_GRID_POINTS = 240
-DIAMETER_GRID_PAD_DEX = 0.05
 KDE_MAX_BANDWIDTH_DEX = 0.06
+DIAMETER_GRID_PAD_DEX = 4 * KDE_MAX_BANDWIDTH_DEX
 
 
 def _time_minutes(time: np.ndarray) -> np.ndarray:
@@ -119,11 +118,9 @@ def _size_fraction_rows(reps: list[ReplicateData], row_index: int) -> list[tuple
             & (fraction_row >= 0.0)
             & (fraction_row <= 1.0)
         )
-        if np.any(mask):
-            rows.append(
-                (diameter_row[mask], fraction_row[mask], _volume_at_row(rep, row_index))
-            )
-    if not rows:
+        # An empty population contributes zero to the ensemble mean.
+        rows.append((diameter_row[mask], fraction_row[mask], _volume_at_row(rep, row_index)))
+    if not any(d.size for d, _, _ in rows):
         raise ValueError(f"no valid diameter/BC-fraction samples found at time row {row_index}")
     return rows
 
@@ -138,37 +135,55 @@ def _diameter_kde_grid(rows_per_time: list[list[tuple]]) -> np.ndarray:
     )
 
 
+def _grid_edges(grid: np.ndarray) -> np.ndarray:
+    """Clip the first and last cells to the endpoints (trapezoid weights)."""
+    return np.r_[grid[0], (grid[1:] + grid[:-1]) / 2, grid[-1]]
+
+
+def _normalized_kernels(grid: np.ndarray, samples: np.ndarray, bandwidth: float) -> np.ndarray:
+    """One Gaussian per column, each integrating to one on the displayed domain."""
+    z = (grid[:, None] - samples[None, :]) / bandwidth
+    kernels = np.exp(-0.5 * z**2)
+    integral = np.diff(_grid_edges(grid)) @ kernels
+    if not np.all(integral > 0):
+        raise ValueError("KDE grid does not resolve all particle kernels")
+    return kernels / integral
+
+
 def _size_fraction_kde(
     rows: list[tuple], diameter_grid: np.ndarray, fraction_grid: np.ndarray
 ) -> np.ndarray:
-    """Gaussian KDE of pooled (log10 diameter, BC fraction) samples.
+    """Ensemble mean number density per log10 diameter and BC mass fraction.
 
     The log-diameter bandwidth follows Silverman's rule capped at
     KDE_MAX_BANDWIDTH_DEX, mirroring the single-component spectrum heatmaps,
-    while the fraction bandwidth is fixed. Values are number densities in
-    m^-3 dex^-1 (the fraction axis is dimensionless).
+    while the fraction bandwidth is fixed. Normalizing each particle on
+    [0, 1] preserves the weight of pure sulfate and pure BC at either edge.
+    The double integral is the replicate mean of N/V in m^-3.
     """
 
     log_grid = np.log10(diameter_grid)
     density = np.zeros((diameter_grid.size, fraction_grid.size), dtype=float)
     for diameters, fractions, volume in rows:
+        if not np.isfinite(volume) or volume <= 0:
+            raise ValueError("Each replicate needs a positive, finite volume")
+        if not diameters.size:
+            continue
         log_samples = np.log10(diameters)
-        bandwidth = 1.06 * np.std(log_samples, ddof=1) * log_samples.size ** (-1.0 / 5.0)
-        if log_samples.size == 1 or not np.isfinite(bandwidth) or bandwidth <= 0.0:
+        std = np.std(log_samples, ddof=1) if log_samples.size > 1 else 0.0
+        bandwidth = 1.06 * std * log_samples.size ** (-1.0 / 5.0)
+        if not np.isfinite(bandwidth) or bandwidth <= 0.0:
             bandwidth = 0.05
         bandwidth = min(bandwidth * 1.1, KDE_MAX_BANDWIDTH_DEX)
 
-        z_d = (log_grid[:, None] - log_samples[None, :]) / bandwidth
-        kernel_d = np.exp(-0.5 * z_d * z_d) / (np.sqrt(2.0 * np.pi) * bandwidth)
-        z_f = (fraction_grid[None, :] - fractions[:, None]) / FRACTION_KDE_BANDWIDTH
-        kernel_f = np.exp(-0.5 * z_f * z_f) / (np.sqrt(2.0 * np.pi) * FRACTION_KDE_BANDWIDTH)
-        density += (kernel_d / volume) @ kernel_f
-    return density
+        kernel_d = _normalized_kernels(log_grid, log_samples, bandwidth)
+        kernel_f = _normalized_kernels(fraction_grid, fractions, FRACTION_KDE_BANDWIDTH)
+        density += (kernel_d @ kernel_f.T) / volume
+    return density / len(rows)
 
 
 def _density_norm(density: np.ndarray) -> Normalize:
-    positive = density[np.isfinite(density) & (density > 0.0)]
-    vmax = float(np.percentile(positive, 99.5)) if positive.size else 1.0
+    vmax = float(density.max())
     if not np.isfinite(vmax) or vmax <= 0.0:
         vmax = 1.0
     return Normalize(vmin=0.0, vmax=vmax)
@@ -198,13 +213,14 @@ def _row_time_hours(reps: list[ReplicateData], row_index: int) -> float:
     return float(time[row_index]) / 3600.0
 
 
-def load_replicates() -> list[ReplicateData]:
-    scene = read_scene(DATA_PATH)
+def load_replicates(path: Path | None = None) -> list[ReplicateData]:
+    path = DATA_PATH if path is None else path
+    scene = read_scene(path)
     try:
         return scene[SCENE_NAME]
     except KeyError as exc:
         available = ", ".join(sorted(scene))
-        raise KeyError(f"required case missing from {DATA_PATH}; available cases: {available}") from exc
+        raise KeyError(f"required case missing from {path}; available cases: {available}") from exc
 
 
 def plot_mixing_state_index(ax, reps: list[ReplicateData]) -> None:
@@ -278,21 +294,23 @@ def plot_size_composition_map(
     colorbar: bool = True,
 ):
     mesh = ax.pcolormesh(
-        log_edges_from_centers(diameter_grid * 1e6),
-        linear_edges_from_centers(fraction_grid),
+        10.0 ** _grid_edges(np.log10(diameter_grid * 1e6)),
+        _grid_edges(fraction_grid),
         np.ma.masked_invalid(density.T),
         shading="flat",
         cmap=plt.get_cmap("cividis"),
         norm=norm,
     )
     ax.set_xscale("log")
+    # Label decades only, even when a narrow size range triggers minor labels.
+    ax.xaxis.set_minor_formatter(NullFormatter())
     ax.set_ylim(0.0, 1.0)
-    ax.set_xlabel("Diameter (um)")
+    ax.set_xlabel("Diameter (μm)")
     ax.set_ylabel("BC mass fraction")
     ax.set_title(title, pad=4)
     ax.grid(False)
     if colorbar:
-        cbar = fig.colorbar(mesh, ax=ax, pad=0.02, fraction=0.046)
+        cbar = fig.colorbar(mesh, ax=ax, pad=0.02, fraction=0.046, ticks=MaxNLocator(8))
         cbar.set_label("KDE number density (m$^{-3}$ dex$^{-1}$)")
     return mesh
 
@@ -347,7 +365,7 @@ def save_standalone_panels(reps: list[ReplicateData]) -> None:
         _finish_standalone(fig, ax, label, PANEL_PATHS[label])
 
 
-def save_composite(reps: list[ReplicateData]) -> None:
+def save_composite(reps: list[ReplicateData], output: Path | None = None) -> None:
     fig = plt.figure(figsize=(7.2, 8.2), constrained_layout=True)
     gs = fig.add_gridspec(3, 2, height_ratios=[1.0, 1.0, 1.15])
 
@@ -390,14 +408,26 @@ def save_composite(reps: list[ReplicateData]) -> None:
     for label, ax in axes.items():
         add_panel_label(ax, label)
 
-    save_png(fig, COMPOSITE_PATH)
+    save_png(fig, COMPOSITE_PATH if output is None else output)
     plt.close(fig)
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, help="HDF5 scene to plot")
+    parser.add_argument("--output", type=Path, help="Write only the composite to a new PNG")
+    args = parser.parse_args()
+    if args.input is not None and args.output is None:
+        parser.error("Provide --output with --input to keep the default figures intact")
+    if args.output is not None:
+        if args.output.suffix.lower() != ".png" or args.output.exists() or args.output.is_symlink():
+            parser.error("--output must name a new PNG file")
     apply_publication_style()
-    reps = load_replicates()
-    save_composite(reps)
+    reps = load_replicates(args.input)
+    save_composite(reps, args.output)
+    if args.output is not None:
+        print(f"Saved composite PNG: {args.output}")
+        return
     save_standalone_panels(reps)
 
     print(f"Saved composite PNG: {COMPOSITE_PATH}")
