@@ -167,6 +167,11 @@ using StaticArrays
         mass(r_um) = SVector((4pi/3) * (r_um * 1e-6)^3 * 1000)
         model(eps, re) = AyalaTurbulentKernel(
             eps, re, 1.5e-5, 1.2, 1000.0, 9.81, SVector(1000.0))
+        # At very low Reynolds numbers either the scale or the radial
+        # distribution can overflow before the pair rate is sampled.
+        @test_throws DomainError model(1.0, 2.0)
+        extreme = model(1.0, 4.0)
+        @test_throws DomainError extreme(mass(10), mass(10))
         # Independent numerical quadrature of Eqs. 72–73, using x = zw,
         # y = z(1-w) for the dimensionless particle look-back times.
         for (r1,

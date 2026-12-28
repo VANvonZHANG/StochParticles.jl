@@ -62,11 +62,13 @@ Build a fresh problem and seeded RNG for each replicate. Check convergence
 by reducing `dtmax` as well as tightening the ODE tolerances. `saveat` controls
 output times only. The solver also saves the state after each jump.
 
-At each event, `StochParticles.sample_upper_pair` uses a single uniform
-draw to select an upper-triangular row and then the partner within that row.
-The variable-rate process rebuilds the row sums at the event and revisits
-only the selected row. Quadrature uses the instantaneous rate throughout
-each interval between collisions.
+The single-component, mixing-state and full-state continuous examples share
+`StochParticles.sample_upper_pair`. One uniform draw selects an upper-triangle
+row and its offset selects the partner. The pure coagulation examples update
+only affected entries of a packed cache. Continuous growth changes the kernel
+between events, so `VariableRateDirect()` rebuilds the row sums at the event
+and revisits only the selected row. Quadrature uses the full instantaneous
+rate and does not use cached weights from an earlier state.
 
 ## API Overview
 
@@ -128,6 +130,19 @@ python examples/plot_single_component_coagulation.py
 ```
 
 Outputs: `examples/data/single_component_coagulation.h5` and `examples/fig/single_component_coagulation.png`.
+
+Both pure coagulation simulations accept an optional HDF5 path and refuse to
+replace an existing file. For example, to keep the default archives intact:
+
+```bash
+out=$(mktemp -d)
+julia --project=examples examples/simulate_single_component_coagulation.jl "$out/single_component_coagulation.h5"
+julia --project=examples examples/simulate_mixing_state_coagulation.jl "$out/mixing_state_coagulation.h5"
+```
+
+The plotting scripts read the default archives unless their input paths are
+changed. See [the continuous example](examples/fig7_vrj/README.md) for the
+full-state run and its separate output directory.
 
 ## Testing
 

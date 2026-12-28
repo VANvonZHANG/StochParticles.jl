@@ -1,6 +1,7 @@
+module ActivationComparisonTests
 using Test
 
-include("../examples/simulate_activation_coagulation_comparison.jl")
+include("../examples/fig7_vrj/pack_framework.jl")
 
 @testset "Activation comparison example configuration" begin
     cfg = ActivationComparisonConfig()
@@ -55,29 +56,26 @@ end
 
 @testset "Kernel attribution by pair class" begin
     cfg = ActivationComparisonConfig()
-    parts = activation_kernel_parts(cfg)
-    aitken_pair = [SVector{2, Float64}(1.0e-19, 0.0), SVector{2, Float64}(2.0e-19, 0.0)]
-    droplet_pair = [SVector{2, Float64}(1.0e-15, 0.0), SVector{2, Float64}(2.0e-15, 0.0)]
-
-    only_aitken = kernel_attribution_from_particles(aitken_pair, [1, 1], parts)
-    @test only_aitken.kernel_fraction_aitken_brownian +
-          only_aitken.kernel_fraction_aitken_gravitational +
-          only_aitken.kernel_fraction_aitken_turbulent ≈ 1.0 atol = 1e-12
-    @test only_aitken.kernel_fraction_aitken_brownian > 0.9
-    @test only_aitken.kernel_fraction_droplet_brownian == 0.0
-    @test only_aitken.kernel_fraction_cross_turbulent == 0.0
-
-    mixed = kernel_attribution_from_particles(
-        vcat(aitken_pair, droplet_pair), [1, 1, 2, 2], parts)
-    @test mixed.kernel_fraction_aitken_brownian +
-          mixed.kernel_fraction_aitken_gravitational +
-          mixed.kernel_fraction_aitken_turbulent ≈ 1.0 atol = 1e-12
-    @test mixed.kernel_fraction_droplet_brownian +
-          mixed.kernel_fraction_droplet_gravitational +
-          mixed.kernel_fraction_droplet_turbulent ≈ 1.0 atol = 1e-12
-    @test mixed.kernel_fraction_cross_brownian +
-          mixed.kernel_fraction_cross_gravitational +
-          mixed.kernel_fraction_cross_turbulent ≈ 1.0 atol = 1e-12
+    kernel = make_kernel(cloud_params(cfg), cfg.epsilon, cfg.r_lambda, cfg.densities)
+    particles = [SVector(m, 0.0) for m in (1e-20, 2e-20, 1e-15, 2e-15)]
+    sys = ParticleSystem(Val(A), length(particles), cfg.volume, gas_fn(cfg))
+    rates = kernel_rates_by_class(make_u0(particles), sys, kernel, cfg)
+    expected(pairs) = sum(kernel(particles[i], particles[j]) for (i, j) in pairs) /
+                      cfg.volume
+    @test rates.rate_total_aitken ≈ expected([(1, 2)])
+    @test rates.rate_total_droplet ≈ expected([(3, 4)])
+    @test rates.rate_total_cross ≈ expected([(1, 3), (1, 4), (2, 3), (2, 4)])
+    for suffix in ("", "_aitken", "_droplet", "_cross")
+        rate(field) = rates[Symbol("rate_", field, suffix)]
+        @test rate(:total) ≈ rate(:brownian) + rate(:ayala_total)
+        @test rate(:ayala_total) ≈ rate(:gravity_still) + rate(:turbulence_increment)
+    end
+    for field in RATE_COMPONENTS
+        @test rates[Symbol("rate_", field)] ≈ sum(
+            rates[Symbol("rate_", field, "_", cls)] for cls in PAIR_CLASSES)
+    end
+    sys.n_active = 1
+    @test kernel_rates_by_class(make_u0(particles), sys, kernel, cfg) == ZERO_RATES
 end
 
 @testset "Activation comparison integration (short)" begin
@@ -87,10 +85,8 @@ end
     sol_only, rec_only = solve_activation_scenario(cfg, particles, :activation_only)
     @test sol_only.retcode == ReturnCode.Success
     last = rec_only[end]
-    # At t = 30 s activated droplets have wet radius well below the 1 um flag
-    # threshold (r ~ sqrt(t)), so only the Aitken-zero side of the separation
-    # and number conservation are asserted here; the droplet == 1.0 check runs
-    # on the 600 s smoke run.
+    @test last.activation_fraction_droplet == 1.0
+    @test last.rate_total == 0.0
     @test last.activation_fraction_aitken == 0.0
     @test last.number_concentration_aitken ≈ rec_only[1].number_concentration_aitken
     @test last.number_concentration_droplet ≈ rec_only[1].number_concentration_droplet
@@ -104,4 +100,49 @@ end
           rec_coag[1].number_concentration_aitken
     @test rec_coag[end].volume == rec_coag[1].volume
     @test rec_coag[end].active_particles < rec_coag[1].active_particles
+    widths = diff(log10.(cfg_coag.bin_edges))
+    @test all(r -> sum(r.size_distribution_raw .* widths) ≈ r.number_concentration,
+        rec_coag)
+end
+
+@testset "Activation output preserves existing files" begin
+    mktempdir() do dir
+        path = joinpath(dir, "existing.h5")
+        write(path, "original")
+        @test_throws ArgumentError main(; h5_path = path, n_replicates = 1)
+        @test read(path, String) == "original"
+        @test readdir(dir) == ["existing.h5"]
+    end
+end
+
+@testset "Continuous activation and coagulation" begin
+    paper = fig7_config()
+    @test paper.n_sim == 1000
+    @test paper.tspan == (0.0, 600.0)
+    @test paper.saveat == 1.0
+    @test paper.volume == 1000 / 850e6
+    @test mode_particle_counts(paper) == (800, 200)
+    cfg = fig7_config(20, 200.0)
+    particles, dry, labels = initial_activation_particles(cfg, cfg.initial_seed)
+    r = framework(cfg, particles, cfg.seed_base + 1)
+    @test !isempty(r.events)
+    @test r.counts == [cfg.n_sim - count(<(t), r.events) for t in r.t]
+    records = diagnostics(cfg, r, cloud_kernel(cfg))
+    @test first(records).active_particles == cfg.n_sim
+    @test last(records).active_particles == cfg.n_sim - length(r.events)
+    mktempdir() do dir
+        path = joinpath(dir, "trial.h5")
+        recreate_h5(path; scene_name = ACTIVATION_BASENAME, n_replicates = 1, notes = "test")
+        h5open(path, "r+") do h
+            group = ensure_case_group(h, "activation_with_coagulation";
+                attrs_dict = framework_attributes(cfg))
+            save_rep!(group, 1, cfg, records, dry, labels, r.events, (; r.steps))
+            out = group["replicates/replicate_001/datasets"]
+            @test read(out["active_particles"]) == r.counts
+            @test read(out["event_times"]) == r.events
+            @test all(isfinite, read(out["species_mass_concentration"]))
+            @test !haskey(attrs(group), "dt_split")
+        end
+    end
+end
 end

@@ -36,6 +36,8 @@ OrdinaryDiffEq = "6.78"
 Plots = "1"
 Random = "1.10"
 SpecialFunctions = "2"
+SHA = "0.7"
+Serialization = "1.10"
 SparseArrays = "1.10"
 Statistics = "1.10"
 StaticArrays = "1.9"
@@ -47,7 +49,9 @@ julia = "1.10"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 DiffEqCallbacks = "459566f4-90b8-5000-8ac3-15dfb0a30def"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Aqua", "DiffEqCallbacks", "ForwardDiff", "Test"]
+test = ["Aqua", "DiffEqCallbacks", "ForwardDiff", "SHA", "Serialization", "Test"]
