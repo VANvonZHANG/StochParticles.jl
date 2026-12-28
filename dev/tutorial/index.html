@@ -26,132 +26,132 @@ Number of jumps with discrete aggregation: 4
 Number of jumps with continuous aggregation: 0
 Number of mass action jumps: 0</span></code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; sol = solve(prob, Tsit5())</code><code class="nohighlight hljs ansi" style="display:block;">retcode: Success
 Interpolation: specialized 4th order &quot;free&quot; interpolation
-t: 22-element Vector{Float64}:
+t: 39-element Vector{Float64}:
  0.0
  9.999999999999999e-5
- 0.9255894901079802
- 1.2878198009687807
- 1.2878198009687807
- 1.790931121739941
- 1.790931121739941
- 1.8681705203396983
- 1.8681705203396983
- 2.0323122588806255
+ 0.15582281625053865
+ 0.15582281625053865
+ 0.37169787583776637
+ 0.37169787583776637
+ 0.7793329167727285
+ 0.7793329167727285
+ 0.870345026967121
+ 0.870345026967121
  ⋮
- 4.0080350633896575
- 4.0080350633896575
- 4.334356410596323
- 4.334356410596323
- 4.533083979671663
- 4.533083979671663
- 4.976042692537593
- 4.976042692537593
+ 4.656204599370949
+ 4.656204599370949
+ 4.755370236767209
+ 4.755370236767209
+ 4.899100582388882
+ 4.899100582388882
+ 4.983826167753276
+ 4.983826167753276
  5.0
-u: 22-element Vector{Vector{Float64}}:
+u: 39-element Vector{Vector{Float64}}:
  [1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15  …  1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15, 1.0e-15]
  [9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16  …  9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16, 9.999990000005e-16]
- [9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16  …  9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16, 9.907868090381763e-16]
- [9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16  …  9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16]
- [9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16  …  9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16, 9.872043711548903e-16]
- [9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16  …  9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16  …  9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16  …  9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16  …  9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16  …  9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
+ [9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16  …  9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16]
+ [9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16  …  9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16, 9.984429852446608e-16]
+ [9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16  …  9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16  …  9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16  …  9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16  …  9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16  …  9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16  …  9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
  ⋮
- [9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16  …  9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16  …  9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16  …  9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16  …  9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16  …  9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16  …  9.556812521341182e-16, 9.556812521341182e-16, 9.556812521341182e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16  …  9.514573407588242e-16, 9.514573407588242e-16, 9.556812521341182e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16, 9.514573407588242e-16  …  9.514573407588242e-16, 9.514573407588242e-16, 9.556812521341182e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]
- [9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16, 9.512294245007145e-16  …  9.512294245007145e-16, 9.514573407588242e-16, 9.556812521341182e-16, 9.575823426243926e-16, 9.607122422132995e-16, 9.674528107270003e-16, 9.798820001387743e-16, 9.814917162360306e-16, 9.82250107385635e-16, 9.872043711548903e-16]</code></pre><p>The returned <code>sol</code> is a standard SciML solution object.</p><h2 id="Computing-Diagnostics"><a class="docs-heading-anchor" href="#Computing-Diagnostics">Computing Diagnostics</a><a id="Computing-Diagnostics-1"></a><a class="docs-heading-anchor-permalink" href="#Computing-Diagnostics" title="Permalink"></a></h2><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; sys = prob.prob.p</code><code class="nohighlight hljs ansi" style="display:block;">ParticleSystem{1, Main.var&quot;#14#15&quot;}(41, 1.0, Main.var&quot;#14#15&quot;(), 50, 0.0, 6.688232441095022e-16)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A_val = species_val(sys)</code><code class="nohighlight hljs ansi" style="display:block;">Val{1}()</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; u_final = sol.u[end]</code><code class="nohighlight hljs ansi" style="display:block;">50-element Vector{Float64}:
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
- 9.512294245007145e-16
+ [9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16, 9.545053355006078e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16, 9.535592633674372e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16, 9.521896938217886e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16, 9.513832871945257e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]
+ [9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16, 9.51229424500714e-16  …  9.687160677188336e-16, 9.713454694710192e-16, 9.747081667009144e-16, 9.782340748339414e-16, 9.813387875813695e-16, 9.883145191402833e-16, 9.913343151111703e-16, 9.922369600862472e-16, 9.962899206561943e-16, 9.984429852446608e-16]</code></pre><p>The returned <code>sol</code> is a standard SciML solution object.</p><h2 id="Computing-Diagnostics"><a class="docs-heading-anchor" href="#Computing-Diagnostics">Computing Diagnostics</a><a id="Computing-Diagnostics-1"></a><a class="docs-heading-anchor-permalink" href="#Computing-Diagnostics" title="Permalink"></a></h2><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; sys = prob.prob.p</code><code class="nohighlight hljs ansi" style="display:block;">ParticleSystem{1, Main.var&quot;#14#15&quot;}(36, 1.0, Main.var&quot;#14#15&quot;(), 50, 0.0, 6.883543236503421e-16)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; A_val = species_val(sys)</code><code class="nohighlight hljs ansi" style="display:block;">Val{1}()</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; u_final = sol.u[end]</code><code class="nohighlight hljs ansi" style="display:block;">50-element Vector{Float64}:
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
+ 9.51229424500714e-16
  ⋮
- 9.514573407588242e-16
- 9.556812521341182e-16
- 9.575823426243926e-16
- 9.607122422132995e-16
- 9.674528107270003e-16
- 9.798820001387743e-16
- 9.814917162360306e-16
- 9.82250107385635e-16
- 9.872043711548903e-16</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; n0 = number_concentration(sys)</code><code class="nohighlight hljs ansi" style="display:block;">41.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M = mass_concentration(u_final, A_val, sys)</code><code class="nohighlight hljs ansi" style="display:block;">3.9000406404529324e-14</code></pre><ul><li><code>number_concentration(sys)</code> — zeroth moment [particles/m³]</li><li><code>mass_concentration(u, Val(A), sys)</code> — first moment [kg/m³]</li><li><code>species_mass_concentration(u, idx, Val(A), sys)</code> — single-species mass [kg/m³]</li></ul><h2 id="QSSA-Condensation-Simulation"><a class="docs-heading-anchor" href="#QSSA-Condensation-Simulation">QSSA Condensation Simulation</a><a id="QSSA-Condensation-Simulation-1"></a><a class="docs-heading-anchor-permalink" href="#QSSA-Condensation-Simulation" title="Permalink"></a></h2><p>This section demonstrates a multi-species condensation simulation with QSSA (Quasi-Steady State Approximation) pre-equilibration to prevent unphysical negative water masses.</p><h3 id="Physical-Setup"><a class="docs-heading-anchor" href="#Physical-Setup">Physical Setup</a><a id="Physical-Setup-1"></a><a class="docs-heading-anchor-permalink" href="#Physical-Setup" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; T0 = 293.15</code><code class="nohighlight hljs ansi" style="display:block;">293.15</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; p_sat = saturation_vapor_pressure(T0)</code><code class="nohighlight hljs ansi" style="display:block;">2338.339978450019</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; S_target = 0.003</code><code class="nohighlight hljs ansi" style="display:block;">0.003</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; p_v0 = p_sat * (1.0 + S_target)</code><code class="nohighlight hljs ansi" style="display:block;">2345.3549983853686</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; densities = SVector(1770.0, 1000.0)</code><code class="nohighlight hljs ansi" style="display:block;">2-element StaticArraysCore.SVector{2, Float64} with indices SOneTo(2):
+ 9.713454694710192e-16
+ 9.747081667009144e-16
+ 9.782340748339414e-16
+ 9.813387875813695e-16
+ 9.883145191402833e-16
+ 9.913343151111703e-16
+ 9.922369600862472e-16
+ 9.962899206561943e-16
+ 9.984429852446608e-16</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; n0 = number_concentration(sys)</code><code class="nohighlight hljs ansi" style="display:block;">36.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; M = mass_concentration(u_final, A_val, sys)</code><code class="nohighlight hljs ansi" style="display:block;">3.3792525614868665e-14</code></pre><ul><li><code>number_concentration(sys)</code> — zeroth moment [particles/m³]</li><li><code>mass_concentration(u, Val(A), sys)</code> — first moment [kg/m³]</li><li><code>species_mass_concentration(u, idx, Val(A), sys)</code> — single-species mass [kg/m³]</li></ul><h2 id="QSSA-Condensation-Simulation"><a class="docs-heading-anchor" href="#QSSA-Condensation-Simulation">QSSA Condensation Simulation</a><a id="QSSA-Condensation-Simulation-1"></a><a class="docs-heading-anchor-permalink" href="#QSSA-Condensation-Simulation" title="Permalink"></a></h2><p>This section demonstrates a multi-species condensation simulation with QSSA (Quasi-Steady State Approximation) pre-equilibration to prevent unphysical negative water masses.</p><h3 id="Physical-Setup"><a class="docs-heading-anchor" href="#Physical-Setup">Physical Setup</a><a id="Physical-Setup-1"></a><a class="docs-heading-anchor-permalink" href="#Physical-Setup" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; T0 = 293.15</code><code class="nohighlight hljs ansi" style="display:block;">293.15</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; p_sat = saturation_vapor_pressure(T0)</code><code class="nohighlight hljs ansi" style="display:block;">2338.339978450019</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; S_target = 0.003</code><code class="nohighlight hljs ansi" style="display:block;">0.003</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; p_v0 = p_sat * (1.0 + S_target)</code><code class="nohighlight hljs ansi" style="display:block;">2345.3549983853686</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; densities = SVector(1770.0, 1000.0)</code><code class="nohighlight hljs ansi" style="display:block;">2-element StaticArraysCore.SVector{2, Float64} with indices SOneTo(2):
  1770.0
  1000.0</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; h2o_idx = 2</code><code class="nohighlight hljs ansi" style="display:block;">2</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; avg_thermo = ThermodynamicsParams(
            SVector(0.455, 0.0), 0.072, 1000.0, 18.015e-3,
            2.5e6, 461.5, 2.5e-5, 2.4e-2)</code><code class="nohighlight hljs ansi" style="display:block;">ThermodynamicsParams{2}([0.455, 0.0], 0.072, 1000.0, 0.018015, 2.5e6, 461.5, 2.5e-5, 0.024)</code></pre><h3 id="Create-Particles"><a class="docs-heading-anchor" href="#Create-Particles">Create Particles</a><a id="Create-Particles-1"></a><a class="docs-heading-anchor-permalink" href="#Create-Particles" title="Permalink"></a></h3><p>Generate dry particles with no initial water:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; particles_dry = lognormal_masses(100, 5.0e-8, 1.6, densities)</code><code class="nohighlight hljs ansi" style="display:block;">100-element Vector{StaticArraysCore.SVector{2, Float64}}:
- [2.9981407711937994e-19, 0.0]
- [2.355695786640149e-19, 0.0]
- [3.0393978384361544e-19, 0.0]
- [1.4441130861897837e-19, 0.0]
- [7.071938305874767e-20, 0.0]
- [6.114102135104121e-18, 0.0]
- [1.2741645166775208e-20, 0.0]
- [6.419450142788602e-19, 0.0]
- [6.319663346435119e-20, 0.0]
- [2.1159068088097417e-19, 0.0]
+ [9.771173121946182e-20, 0.0]
+ [5.522547815601339e-19, 0.0]
+ [1.096165953120616e-19, 0.0]
+ [1.2065455074971642e-19, 0.0]
+ [4.7512239771529706e-20, 0.0]
+ [8.650762535465787e-22, 0.0]
+ [7.729481815354935e-20, 0.0]
+ [1.1349723657241612e-20, 0.0]
+ [5.3921026136212585e-20, 0.0]
+ [5.038670268772344e-20, 0.0]
  ⋮
- [1.5969578913299475e-20, 0.0]
- [2.7011809589000157e-19, 0.0]
- [5.077583152381039e-20, 0.0]
- [2.7340878214055327e-20, 0.0]
- [5.164451283138344e-21, 0.0]
- [7.502055338615941e-20, 0.0]
- [1.312400836155999e-20, 0.0]
- [4.072356152981966e-20, 0.0]
- [7.940398231318914e-19, 0.0]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; particles = [SVector{2, Float64}(m[1], 0.0) for m in particles_dry]</code><code class="nohighlight hljs ansi" style="display:block;">100-element Vector{StaticArraysCore.SVector{2, Float64}}:
- [2.9981407711937994e-19, 0.0]
- [2.355695786640149e-19, 0.0]
- [3.0393978384361544e-19, 0.0]
- [1.4441130861897837e-19, 0.0]
- [7.071938305874767e-20, 0.0]
- [6.114102135104121e-18, 0.0]
- [1.2741645166775208e-20, 0.0]
- [6.419450142788602e-19, 0.0]
- [6.319663346435119e-20, 0.0]
- [2.1159068088097417e-19, 0.0]
+ [1.4675053757344625e-19, 0.0]
+ [1.4111523516507118e-19, 0.0]
+ [1.0507472975744264e-18, 0.0]
+ [1.3037488528792982e-19, 0.0]
+ [1.8891691780245438e-19, 0.0]
+ [2.572937096866282e-19, 0.0]
+ [7.875440315619616e-19, 0.0]
+ [7.547420922394663e-20, 0.0]
+ [1.4573392513785127e-19, 0.0]</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; particles = [SVector{2, Float64}(m[1], 0.0) for m in particles_dry]</code><code class="nohighlight hljs ansi" style="display:block;">100-element Vector{StaticArraysCore.SVector{2, Float64}}:
+ [9.771173121946182e-20, 0.0]
+ [5.522547815601339e-19, 0.0]
+ [1.096165953120616e-19, 0.0]
+ [1.2065455074971642e-19, 0.0]
+ [4.7512239771529706e-20, 0.0]
+ [8.650762535465787e-22, 0.0]
+ [7.729481815354935e-20, 0.0]
+ [1.1349723657241612e-20, 0.0]
+ [5.3921026136212585e-20, 0.0]
+ [5.038670268772344e-20, 0.0]
  ⋮
- [1.5969578913299475e-20, 0.0]
- [2.7011809589000157e-19, 0.0]
- [5.077583152381039e-20, 0.0]
- [2.7340878214055327e-20, 0.0]
- [5.164451283138344e-21, 0.0]
- [7.502055338615941e-20, 0.0]
- [1.312400836155999e-20, 0.0]
- [4.072356152981966e-20, 0.0]
- [7.940398231318914e-19, 0.0]</code></pre><h3 id="Pre-Equilibrate-(QSSA)"><a class="docs-heading-anchor" href="#Pre-Equilibrate-(QSSA)">Pre-Equilibrate (QSSA)</a><a id="Pre-Equilibrate-(QSSA)-1"></a><a class="docs-heading-anchor-permalink" href="#Pre-Equilibrate-(QSSA)" title="Permalink"></a></h3><p>Set non-activated particles to their Köhler equilibrium before the ODE solve:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; pre_equilibrate!(particles, avg_thermo, densities, T0, p_v0; h2o_idx = h2o_idx)</code><code class="nohighlight hljs ansi" style="display:block;">100-element Vector{StaticArraysCore.SVector{2, Float64}}:
- [2.9981407711937994e-19, 3.2328997347709085e-17]
- [2.355695786640149e-19, 1.5822404026263942e-17]
- [3.0393978384361544e-19, 3.422143336250104e-17]
- [1.4441130861897837e-19, 5.579083992366648e-18]
- [7.071938305874767e-20, 1.5398961943652618e-18]
- [6.114102135104121e-18, 0.0]
- [1.2741645166775208e-20, 9.584713657690657e-20]
- [6.419450142788602e-19, 0.0]
- [6.319663346435119e-20, 1.2713367522556868e-18]
- [2.1159068088097417e-19, 1.2292659029466453e-17]
+ [1.4675053757344625e-19, 0.0]
+ [1.4111523516507118e-19, 0.0]
+ [1.0507472975744264e-18, 0.0]
+ [1.3037488528792982e-19, 0.0]
+ [1.8891691780245438e-19, 0.0]
+ [2.572937096866282e-19, 0.0]
+ [7.875440315619616e-19, 0.0]
+ [7.547420922394663e-20, 0.0]
+ [1.4573392513785127e-19, 0.0]</code></pre><h3 id="Pre-Equilibrate-(QSSA)"><a class="docs-heading-anchor" href="#Pre-Equilibrate-(QSSA)">Pre-Equilibrate (QSSA)</a><a id="Pre-Equilibrate-(QSSA)-1"></a><a class="docs-heading-anchor-permalink" href="#Pre-Equilibrate-(QSSA)" title="Permalink"></a></h3><p>Set non-activated particles to their Köhler equilibrium before the ODE solve:</p><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; pre_equilibrate!(particles, avg_thermo, densities, T0, p_v0; h2o_idx = h2o_idx)</code><code class="nohighlight hljs ansi" style="display:block;">100-element Vector{StaticArraysCore.SVector{2, Float64}}:
+ [9.771173121946182e-20, 2.7085512487452623e-18]
+ [5.522547815601339e-19, 0.0]
+ [1.096165953120616e-19, 3.3316649897904088e-18]
+ [1.2065455074971642e-19, 3.9728645844420636e-18]
+ [4.7512239771529706e-20, 7.885278679717444e-19]
+ [8.650762535465787e-22, 1.5803723727187486e-21]
+ [7.729481815354935e-20, 1.794629158763309e-18]
+ [1.1349723657241612e-20, 8.002233644807534e-20]
+ [5.3921026136212585e-20, 9.732930444413452e-19]
+ [5.038670268772344e-20, 8.69264028999516e-19]
  ⋮
- [1.5969578913299475e-20, 1.3654623443484774e-19]
- [2.7011809589000157e-19, 2.2776429505146912e-17]
- [5.077583152381039e-20, 8.80460467848283e-19]
- [2.7340878214055327e-20, 3.2064362741986384e-19]
- [5.164451283138344e-21, 2.3722190411921067e-20]
- [7.502055338615941e-20, 1.7043936237282865e-18]
- [1.312400836155999e-20, 1.0038022646641775e-19]
- [4.072356152981966e-20, 6.116606354649251e-19]
- [7.940398231318914e-19, 0.0]</code></pre><h3 id="Solve-with-H2OCondensationProcess"><a class="docs-heading-anchor" href="#Solve-with-H2OCondensationProcess">Solve with H2OCondensationProcess</a><a id="Solve-with-H2OCondensationProcess-1"></a><a class="docs-heading-anchor-permalink" href="#Solve-with-H2OCondensationProcess" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; gas_fn = t -&gt; SVector(T0, p_v0)</code><code class="nohighlight hljs ansi" style="display:block;">#20 (generic function with 1 method)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; cond = H2OCondensationProcess(avg_thermo, densities; h2o_idx = h2o_idx, w = 0.0)</code><code class="nohighlight hljs ansi" style="display:block;">CondensationProcess{StochParticles.var&quot;#32#33&quot;{H2OCondensationFlux{2}}}(StochParticles.var&quot;#32#33&quot;{H2OCondensationFlux{2}}(H2OCondensationFlux{2}(ThermodynamicsParams{2}([0.455, 0.0], 0.072, 1000.0, 0.018015, 2.5e6, 461.5, 2.5e-5, 0.024), 2, [1770.0, 1000.0], 0.0, 1.0, 1.0)))</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; prob = ParticleProblem(particles, 1.0e-6, gas_fn, (cond,);
+ [1.4675053757344625e-19, 5.7552973942768655e-18]
+ [1.4111523516507118e-19, 5.336540960702682e-18]
+ [1.0507472975744264e-18, 0.0]
+ [1.3037488528792982e-19, 4.591150882850486e-18]
+ [1.8891691780245438e-19, 9.592140596731487e-18]
+ [2.572937096866282e-19, 1.985769898298948e-17]
+ [7.875440315619616e-19, 0.0]
+ [7.547420922394663e-20, 1.7222125781739312e-18]
+ [1.4573392513785127e-19, 5.67829552462641e-18]</code></pre><h3 id="Solve-with-H2OCondensationProcess"><a class="docs-heading-anchor" href="#Solve-with-H2OCondensationProcess">Solve with H2OCondensationProcess</a><a id="Solve-with-H2OCondensationProcess-1"></a><a class="docs-heading-anchor-permalink" href="#Solve-with-H2OCondensationProcess" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs" style="display:block;">julia&gt; gas_fn = t -&gt; SVector(T0, p_v0)</code><code class="nohighlight hljs ansi" style="display:block;">#20 (generic function with 1 method)</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; cond = H2OCondensationProcess(avg_thermo, densities; h2o_idx = h2o_idx, w = 0.0)</code><code class="nohighlight hljs ansi" style="display:block;">CondensationProcess{StochParticles.var&quot;#32#33&quot;{H2OCondensationFlux{2}}}(StochParticles.var&quot;#32#33&quot;{H2OCondensationFlux{2}}(H2OCondensationFlux{2}(ThermodynamicsParams{2}([0.455, 0.0], 0.072, 1000.0, 0.018015, 2.5e6, 461.5, 2.5e-5, 0.024), 2, [1770.0, 1000.0], 0.0, 1.0, 1.0)))</code><br/><code class="language-julia-repl hljs" style="display:block;">julia&gt; prob = ParticleProblem(particles, 1.0e-6, gas_fn, (cond,);
            tspan = (0.0, 600.0), n_sim = 100)</code><code class="nohighlight hljs ansi" style="display:block;"><span class="sgr38_2" style="color:#56b6c2">JumpProblem</span> with problem <span class="sgr38_2" style="color:#56b6c2">ODEProblem</span> with aggregator <span class="sgr38_2" style="color:#56b6c2">JumpProcesses.Direct
 Number of jumps with discrete aggregation: 0
 Number of jumps with continuous aggregation: 0
@@ -160,4 +160,4 @@ The object of type `H2OCondensationFlux{2}` exists, but no method is defined for
 
 Closest candidates are:
   (::H2OCondensationFlux{A})(::StaticArraysCore.SVector{A, &lt;:Real}, <span class="sgr91">::StaticArraysCore.SVector{3, &lt;:Real}</span>, ::Any, ::Any) where A
-<span class="sgr90">   @</span> <span class="sgr35">StochParticles</span> <span class="sgr90">~/work/StochParticles.jl/StochParticles.jl/src/processes/<span class="sgr4">condensation.jl:111</span></span></code></pre><p>During integration, <code>H2OCondensationProcess</code> automatically freezes non-activated particles (zero flux) while allowing activated particles to condense normally.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../api/core/">Core Types »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 28 December 2026 13:33">Monday 28 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+<span class="sgr90">   @</span> <span class="sgr35">StochParticles</span> <span class="sgr90">~/work/StochParticles.jl/StochParticles.jl/src/processes/<span class="sgr4">condensation.jl:111</span></span></code></pre><p>During integration, <code>H2OCondensationProcess</code> automatically freezes non-activated particles (zero flux) while allowing activated particles to condense normally.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« Home</a><a class="docs-footer-nextpage" href="../api/core/">Core Types »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 28 December 2026 14:00">Monday 28 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
