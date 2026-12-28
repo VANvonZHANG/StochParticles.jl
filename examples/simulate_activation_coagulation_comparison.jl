@@ -8,6 +8,7 @@ include("simulation_io.jl")
 
 const ACTIVATION_BASENAME = "activation_coagulation_comparison"
 const A = 2
+const SAMPLE_COMPRESSION = (shuffle = true, deflate = 3)
 const SO4_KAPPA = 0.61  # ammonium sulfate, Petters & Kreidenweis (2007)
 const TIME_MAJOR_COMPAT_DATASETS = Set([
     "activation_flag_samples",
@@ -24,8 +25,11 @@ function write_datasets_compat_group!(rep_group)
         obj = rep_group[name]
         if obj isa HDF5.Dataset
             data = read(obj)
-            datasets_group[name] = name in TIME_MAJOR_COMPAT_DATASETS && ndims(data) == 2 ?
-                                   permutedims(data) : data
+            if name in TIME_MAJOR_COMPAT_DATASETS && ndims(data) == 2
+                write_matrix(datasets_group, name, permutedims(data); SAMPLE_COMPRESSION...)
+            else
+                datasets_group[name] = data
+            end
         end
     end
     return datasets_group
@@ -57,8 +61,10 @@ Base.@kwdef struct ActivationComparisonConfig
     accumulation_concentration::Float64 = 2.1e11
     volume::Float64 = 1000.0 / (8.4e11 + 2.1e11)
     tspan::Tuple{Float64, Float64} = (0.0, 600.0)
-    saveat::Float64 = 10.0
-    dt_split::Float64 = 10.0
+    saveat::Float64 = 1.0
+    dt_split::Float64 = 1.0
+    abstol::Float64 = 1.0e-26  # kg
+    reltol::Float64 = 1.0e-6
     densities::SVector{2, Float64} = SVector(1770.0, 1000.0)
     h2o_idx::Int = 2
     T::Float64 = 293.15
@@ -73,7 +79,7 @@ Base.@kwdef struct ActivationComparisonConfig
     g::Float64 = 9.81
     epsilon::Float64 = 0.01
     r_lambda::Float64 = 50.0
-    bin_edges::Vector{Float64} = collect(10.0 .^ range(-8.3, -4.5; length = 96))
+    bin_edges::Vector{Float64} = collect(10.0 .^ range(-8.3; step = 0.04, length = 116))
     initial_seed::Int = 2026072200
     seed_base::Int = 2026072200
 end
@@ -102,7 +108,7 @@ function vapor_pressure(cfg::ActivationComparisonConfig)
 end
 
 function gas_fn(cfg::ActivationComparisonConfig)
-    _t -> SVector(cfg.T, vapor_pressure(cfg), 101325.0)
+    _t -> SVector(cfg.T, vapor_pressure(cfg), cfg.p)
 end
 
 function dry_diameter_from_so4_mass(mass::Real, density::Real)
@@ -142,29 +148,6 @@ function cloud_params(cfg::ActivationComparisonConfig)
         nu = cfg.nu,
         rho_p = cfg.rho_p,
         g = cfg.g
-    )
-end
-
-function activation_kernel_parts(cfg::ActivationComparisonConfig)
-    params = cloud_params(cfg)
-    brownian = BrownianKernel(params.T, params.p, cfg.densities)
-    gravitational = GravitationalKernel(
-        params.mu_f, params.rho_f, params.rho_p, params.g, cfg.densities)
-    turbulent = AyalaTurbulentKernel(
-        cfg.epsilon,
-        cfg.r_lambda,
-        params.nu,
-        params.rho_f,
-        params.rho_p,
-        params.g,
-        cfg.densities
-    )
-    total = make_kernel(params, cfg.epsilon, cfg.r_lambda, cfg.densities)
-    return (
-        brownian = brownian,
-        gravitational = gravitational,
-        turbulent = turbulent,
-        total = total
     )
 end
 
@@ -225,36 +208,38 @@ function per_mode_record(u, sys, cfg::ActivationComparisonConfig)
     )
 end
 
-function kernel_attribution_from_particles(particles, ids, parts)
-    sums = zeros(3, 3)  # rows: (A,A)=1, (D,D)=2, (A,D)/mixed=3; cols: B, G, T
-    n = length(particles)
-    for i in 1:(n - 1)
-        for j in (i + 1):n
-            cls = ids[i] == ids[j] ? ids[i] : 3
-            sums[cls, 1] += max(parts.brownian(particles[i], particles[j]), 0.0)
-            sums[cls, 2] += max(parts.gravitational(particles[i], particles[j]), 0.0)
-            sums[cls, 3] += max(parts.turbulent(particles[i], particles[j]), 0.0)
-        end
-    end
-    fraction(cls, comp) = sums[cls, comp] /
-                          (sum(sums[cls, :]) > 0.0 ? sum(sums[cls, :]) : 1.0)
-    return (
-        kernel_fraction_aitken_brownian = fraction(1, 1),
-        kernel_fraction_aitken_gravitational = fraction(1, 2),
-        kernel_fraction_aitken_turbulent = fraction(1, 3),
-        kernel_fraction_droplet_brownian = fraction(2, 1),
-        kernel_fraction_droplet_gravitational = fraction(2, 2),
-        kernel_fraction_droplet_turbulent = fraction(2, 3),
-        kernel_fraction_cross_brownian = fraction(3, 1),
-        kernel_fraction_cross_gravitational = fraction(3, 2),
-        kernel_fraction_cross_turbulent = fraction(3, 3)
-    )
-end
+const RATE_COMPONENTS = (
+    :brownian, :gravity_still, :ayala_total, :turbulence_increment, :total)
+const PAIR_CLASSES = (:aitken, :droplet, :cross)
+const RATE_FIELDS = Tuple(Symbol("rate_", component) for component in RATE_COMPONENTS)
+const CLASS_RATE_FIELDS = Tuple(Symbol("rate_", component, "_", cls)
+for component in RATE_COMPONENTS for cls in PAIR_CLASSES)
+const ZERO_RATES = NamedTuple{(RATE_FIELDS..., CLASS_RATE_FIELDS...)}(
+    ntuple(_ -> 0.0, length(RATE_FIELDS) + length(CLASS_RATE_FIELDS)))
 
-function kernel_attribution_by_class(u, sys, parts, cfg::ActivationComparisonConfig)
-    particles = [get_particle(u, i, Val(A)) for i in 1:(sys.n_active)]
-    ids = mode_ids_from_state(u, sys, cfg)
-    return kernel_attribution_from_particles(particles, ids, parts)
+function kernel_rates_by_class(u, sys, kernel, cfg::ActivationComparisonConfig)
+    n = sys.n_active
+    n < 2 && return ZERO_RATES
+    particles = [get_particle(u, i, Val(A)) for i in 1:n]
+    classes = mode_ids_from_state(u, sys, cfg)
+    brownian = [StochParticles.brownian_particle(kernel.k1, p) for p in particles]
+    ayala = [StochParticles.ayala_particle(kernel.k2, p) for p in particles]
+    rates = zeros(3, 5)
+    for i in 1:(n - 1), j in (i + 1):n
+
+        cls = classes[i] == classes[j] ? classes[i] : 3
+        b = StochParticles.brownian_pair(brownian[i], brownian[j])
+        g = StochParticles.gravity_pair(ayala[i], ayala[j])
+        gt = StochParticles.ayala_pair(kernel.k2, ayala[i], ayala[j])
+        rates[cls, 1] += b
+        rates[cls, 2] += g
+        rates[cls, 3] += gt
+        rates[cls, 4] += gt - g
+        rates[cls, 5] += b + gt
+    end
+    rates ./= sys.volume
+    return merge(NamedTuple{RATE_FIELDS}(Tuple(sum(rates; dims = 1))),
+        NamedTuple{CLASS_RATE_FIELDS}(Tuple(rates)))
 end
 
 function record_extras(u, sys, cfg::ActivationComparisonConfig)
@@ -288,42 +273,33 @@ function solve_activation_scenario(cfg::ActivationComparisonConfig, particles, s
     condensation = H2OCondensationProcess(
         thermo, cfg.densities; h2o_idx = cfg.h2o_idx, w = 0.0)
 
-    processes = if scenario == :activation_only
-        (condensation,)
+    kernel = if scenario == :activation_only
+        nothing
     elseif scenario == :activation_with_coagulation
-        parts = activation_kernel_parts(cfg)
-        coagulation = NonCNMCCoagulationProcess(parts.total, LocalMajorant())
-        (condensation, coagulation)
+        make_kernel(cloud_params(cfg), cfg.epsilon, cfg.r_lambda, cfg.densities)
     else
         throw(ArgumentError("unknown activation scenario '$scenario'"))
     end
-
-    parts = scenario == :activation_with_coagulation ? activation_kernel_parts(cfg) :
-            nothing
+    processes = isnothing(kernel) ? (condensation,) :
+                (condensation, NonCNMCCoagulationProcess(kernel, LocalMajorant()))
     record_func = (t,
         u,
         sys) -> begin
+        all(x -> isfinite(x) && x >= 0.0, @view(u[1:(A * sys.n_active)])) ||
+            error("invalid particle mass at t=$t")
         base = base_diagnostic_record(t, u, sys, Val(A), cfg.densities, cfg.bin_edges)
-        extras = record_extras(u, sys, cfg)
-        if parts === nothing
-            return merge_record(base, extras)
-        end
-
-        return merge_record(base, merge(extras, kernel_attribution_by_class(u, sys, parts, cfg)))
+        rates = isnothing(kernel) ? ZERO_RATES : kernel_rates_by_class(u, sys, kernel, cfg)
+        return merge(base, record_extras(u, sys, cfg), rates)
     end
 
+    # Prescribed vapor pressure decouples the per-particle drift Jacobian blocks.
+    n = A * cfg.n_sim
+    jac = rhs_jac_prototype(cfg.n_sim, A)[1:n, 1:n]
     return solve_split(
-        deepcopy(particles),
-        cfg.volume,
-        gas_fn(cfg),
-        processes,
-        Tsit5();
-        tspan = cfg.tspan,
-        n_sim = cfg.n_sim,
-        dt_split = cfg.dt_split,
-        saveat = cfg.saveat,
-        record_func = record_func
-    )
+        deepcopy(particles), cfg.volume, gas_fn(cfg), processes, QNDF();
+        tspan = cfg.tspan, n_sim = cfg.n_sim, dt_split = cfg.dt_split,
+        saveat = cfg.saveat, record_func = record_func, jac_prototype = jac,
+        abstol = cfg.abstol, reltol = cfg.reltol)
 end
 
 function case_attributes(cfg::ActivationComparisonConfig, scenario)
@@ -345,7 +321,19 @@ function case_attributes(cfg::ActivationComparisonConfig, scenario)
         "accumulation_sigma_g" => cfg.accumulation_sigma_g,
         "accumulation_concentration" => cfg.accumulation_concentration,
         "mode_dry_diameter_threshold" => cfg.mode_dry_diameter_threshold,
-        "coagulation_process" => "NonCNMCCoagulationProcess+LocalMajorant+solve_split",
+        "coagulation_process" =>
+            scenario == :activation_only ? "disabled" :
+            "NonCNMCCoagulationProcess+LocalMajorant+solve_split",
+        "drift_solver" => "QNDF",
+        "drift_abstol_kg" => cfg.abstol,
+        "drift_reltol" => cfg.reltol,
+        "temperature_K" => cfg.T,
+        "pressure_Pa" => cfg.p,
+        "epsilon_m2_s3" => cfg.epsilon,
+        "R_lambda" => cfg.r_lambda,
+        "rate_units" => "s^-1",
+        "rate_definition" => "Unordered-pair kernel sum divided by volume. Ayala includes differential settling. Total = Brownian + Ayala. Turbulence increment = Ayala - still-air gravity.",
+        "pair_classes" => "Current dry diameter: aitken < threshold, droplet >= threshold, cross = one of each. Kernels use wet particles.",
         "supersaturation" => cfg.supersaturation,
         "activation_radius" => cfg.activation_radius,
         "notes" => notes
@@ -353,7 +341,7 @@ function case_attributes(cfg::ActivationComparisonConfig, scenario)
 end
 
 function write_scenario_replicate!(
-        case_group, cfg::ActivationComparisonConfig, replicate_idx, seed,
+        case_group, io_lock, cfg::ActivationComparisonConfig, replicate_idx, seed,
         initial_seed, particles, dry_diameter_initial, thermo_labels, scenario)
     scenario_particles = deepcopy(particles)
     diameter_initial = diameters_from_masses(scenario_particles, cfg.densities)
@@ -361,40 +349,42 @@ function write_scenario_replicate!(
     sol, records = solve_activation_scenario(cfg, scenario_particles, scenario)
     @assert sol.retcode == ReturnCode.Success
 
-    rep_group = create_replicate_group(case_group, replicate_idx)
-    seed_attrs = Dict{String, Any}(
-        "initial_seed" => initial_seed,
-        "process_seed" => seed,
-        "seed" => seed
-    )
-    _write_attrs!(rep_group, seed_attrs)
-    write_records_common!(
-        rep_group,
-        records,
-        cfg.n_sim,
-        cfg.bin_edges;
-        dry_diameter_initial = dry_diameter_initial,
-        extra_attrs = seed_attrs
-    )
-    write_vector(rep_group, "thermo_kappa_initial", thermo_labels)
-    overwrite_initial_diameter_datasets!(
-        rep_group,
-        diameter_initial,
-        cfg.bin_edges,
-        cfg.volume;
-        dry_diameter_initial = dry_diameter_initial
-    )
-    write_datasets_compat_group!(rep_group)
+    lock(io_lock) do
+        rep_group = create_replicate_group(case_group, replicate_idx)
+        seed_attrs = Dict{String, Any}(
+            "initial_seed" => initial_seed,
+            "process_seed" => seed,
+            "seed" => seed
+        )
+        write_records_common!(
+            rep_group,
+            records,
+            cfg.n_sim,
+            cfg.bin_edges;
+            dry_diameter_initial = dry_diameter_initial,
+            matrix_options = SAMPLE_COMPRESSION,
+            extra_attrs = seed_attrs
+        )
+        write_vector(rep_group, "thermo_kappa_initial", thermo_labels)
+        overwrite_initial_diameter_datasets!(
+            rep_group,
+            diameter_initial,
+            cfg.bin_edges,
+            cfg.volume;
+            dry_diameter_initial = dry_diameter_initial
+        )
+        write_datasets_compat_group!(rep_group)
+    end
     return nothing
 end
 
-function run_replicate!(case_groups, cfg::ActivationComparisonConfig, replicate_idx)
+function run_replicate!(case_groups, io_lock, cfg::ActivationComparisonConfig, replicate_idx)
     process_seed = cfg.seed_base + replicate_idx
     particles, dry_diameter_initial,
     thermo_labels = initial_activation_particles(cfg, cfg.initial_seed)
 
     write_scenario_replicate!(
-        case_groups.activation_only,
+        case_groups.activation_only, io_lock,
         cfg,
         replicate_idx,
         process_seed,
@@ -405,7 +395,7 @@ function run_replicate!(case_groups, cfg::ActivationComparisonConfig, replicate_
         :activation_only
     )
     write_scenario_replicate!(
-        case_groups.activation_with_coagulation,
+        case_groups.activation_with_coagulation, io_lock,
         cfg,
         replicate_idx,
         process_seed,
@@ -418,35 +408,41 @@ function run_replicate!(case_groups, cfg::ActivationComparisonConfig, replicate_
     return nothing
 end
 
-function main()
-    cfg = ActivationComparisonConfig()
-    n_replicates = example_replicates()
-    h5_path = joinpath(example_data_dir(), ACTIVATION_BASENAME * ".h5")
+function main(; cfg = ActivationComparisonConfig(), n_replicates = example_replicates(),
+        h5_path = joinpath(example_data_dir(), ACTIVATION_BASENAME * ".h5"))
+    mkpath(dirname(abspath(h5_path)))
+    staged_path = tempname(dirname(abspath(h5_path)))
     recreate_h5(
-        h5_path;
+        staged_path;
         scene_name = ACTIVATION_BASENAME,
         n_replicates = n_replicates,
         notes = "Paired activation-only and activation-with-coagulation simulations."
     )
 
-    h5open(h5_path, "r+") do file
-        case_groups = (
-            activation_only = ensure_case_group(
-                file,
-                "activation_only";
-                attrs_dict = case_attributes(cfg, :activation_only)
-            ),
-            activation_with_coagulation = ensure_case_group(
-                file,
-                "activation_with_coagulation";
-                attrs_dict = case_attributes(cfg, :activation_with_coagulation)
+    try
+        h5open(staged_path, "r+") do file
+            case_groups = (
+                activation_only = ensure_case_group(
+                    file,
+                    "activation_only";
+                    attrs_dict = case_attributes(cfg, :activation_only)
+                ),
+                activation_with_coagulation = ensure_case_group(
+                    file,
+                    "activation_with_coagulation";
+                    attrs_dict = case_attributes(cfg, :activation_with_coagulation)
+                )
             )
-        )
-        for replicate_idx in 1:n_replicates
-            run_replicate!(case_groups, cfg, replicate_idx)
+            io_lock = ReentrantLock()
+            Threads.@threads for replicate_idx in 1:n_replicates
+                run_replicate!(case_groups, io_lock, cfg, replicate_idx)
+                @info "Completed activation pair" replicate_idx n_replicates
+            end
         end
+        Base.Filesystem.rename(staged_path, h5_path)
+    finally
+        rm(staged_path; force = true)
     end
-
     println("Wrote activation coagulation comparison simulations to $h5_path")
     return h5_path
 end

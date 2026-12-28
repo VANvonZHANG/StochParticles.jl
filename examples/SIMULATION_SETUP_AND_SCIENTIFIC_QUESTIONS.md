@@ -6,7 +6,7 @@
 
 - `simulate_single_component_coagulation.jl` / `plot_single_component_coagulation.py`
 - `simulate_mixing_state_coagulation.jl` / `plot_mixing_state_coagulation.py`
-- `simulate_activation_coagulation_comparison.jl` / `plot_activation_coagulation_comparison.py`
+- [图 7 连续耦合算例](fig7_vrj/README.md)及其初始化和绘图模块
 - `simulation_io.jl`
 - `Project.toml`
 
@@ -24,11 +24,11 @@
 
 ## 3. 通用数值与输出设置
 
-单组分凝并和混合态凝并均用 `StochParticles.sample_upper_pair` 抽取无序粒子对。一个均匀随机数先定位上三角矩阵中的行，再用行内余量定位另一粒子。模拟缓存压缩的上三角核值和行和，每次凝并后只更新受影响的项。
+单组分凝并、混合态凝并和论文图 7 的[连续耦合算例](fig7_vrj/README.md)均用 `StochParticles.sample_upper_pair` 抽取无序粒子对。一个均匀随机数先定位上三角矩阵中的行，再用行内余量定位另一粒子。纯凝并时保留压缩的上三角核值和行和。连续耦合时在事件前状态重算行和，随后只需重新遍历选中行。图 7 采用 `fig7_vrj/framework.jl`，第 6 节列出该入口的参数。`simulate_activation_coagulation_comparison.jl` 单独运行时使用另一组参数和分裂求解器。
 
 ### 3.1 重复试验与随机种子
 
-- 默认每个案例运行 20 个重复，可用环境变量 `STOCHPARTICLES_EXAMPLE_REPLICATES` 修改。
+- 图 7 固定运行 20 次重复。两组纯凝并算例默认也运行 20 次，可用环境变量 `STOCHPARTICLES_EXAMPLE_REPLICATES` 修改。
 - 每个案例的所有重复共用同一个 `initial_seed`，即重复之间的初始粒子样本完全相同。
 - 第 `i` 个重复使用 `process_seed = seed_base + i`，使随机凝并历程彼此不同。
 - 单组分案例默认每次使用 5000 个模拟粒子，可用 `STOCHPARTICLES_SINGLE_COMPONENT_N_SIM` 修改；其计算体积与粒子数同比例变化，所以初始数浓度不变。
@@ -42,7 +42,7 @@
 
 - `data/single_component_coagulation.h5`
 - `data/mixing_state_coagulation.h5`
-- `data/activation_coagulation_comparison.h5`
+- 图 7 批次目录中的 `activation_coagulation_comparison.h5`
 
 HDF5 结构版本为 `examples-v1`，按场景、案例和重复组织。公共输出包括：
 
@@ -407,16 +407,16 @@ $$
 |---|---|
 | 物种 | SO₄ 与 H₂O |
 | 模拟粒子数 | 1000 |
-| Aitken 模态 | 800 个粒子；干几何平均直径 20 nm；几何标准差 1.25；8.4 × 10¹¹ m⁻³ |
-| 较大干粒径模态 | 200 个粒子；干几何平均直径 200 nm；几何标准差 1.4；2.1 × 10¹¹ m⁻³ |
-| 总数浓度 | 1.05 × 10¹² m⁻³（1.05 × 10⁶ cm⁻³） |
-| 计算体积 | `1000 / 1.05e12` = 9.5238 × 10⁻¹⁰ m³ |
+| Aitken 模态 | 800 个粒子；干几何平均直径 20 nm；几何标准差 1.25；6.8 × 10⁸ m⁻³ |
+| 较大干粒径模态 | 200 个粒子；干几何平均直径 200 nm；几何标准差 1.4；1.7 × 10⁸ m⁻³ |
+| 总数浓度 | 8.5 × 10⁸ m⁻³（850 cm⁻³） |
+| 计算体积 | `1000 / 8.5e8` ≈ 1.1765 × 10⁻⁶ m³ |
 | 初始干组成 | 所有粒子均为纯 SO₄，H₂O 质量初始为 0 |
 | SO₄/H₂O 密度 | 1770/1000 kg m⁻³ |
 | SO₄/H₂O `kappa` | 0.61/0（Petters & Kreidenweis, 2007） |
 | 初始随机种子 | 2026072200 |
 
-干粒子生成后，脚本先在目标温度和水汽压下调用 `pre_equilibrate!`，为每个粒子加入平衡水量。因此动态模拟的 `t = 0` 状态是预平衡后的湿粒子，而保存的 `dry_diameter_initial` 仍表示加水前的 SO₄ 干粒径。
+干粒子生成后，脚本先在目标温度和水汽压下调用 `pre_equilibrate!`，为低于临界过饱和度的粒子设置平衡水量，其余粒子从干态开始动态吸水。因此动态模拟的 `t = 0` 状态是预平衡后的湿粒子，而保存的 `dry_diameter_initial` 仍表示加水前的 SO₄ 干粒径。
 
 ### 6.2 环境与动力学设置
 
@@ -426,13 +426,13 @@ $$
 | 固定水汽过饱和度 | 0.005，即 0.5% |
 | 气相边界 | 温度和水汽压随时间固定；垂直速度 `w = 0` |
 | 模拟时段 | 0–600 s |
-| 输出间隔 | 10 s |
-| 过程分裂步长 | `dt_split = 10 s` |
-| 凝结积分器 | `Tsit5` |
+| 输出间隔 | 1 s（含初态共 601 个保存时刻） |
+| 连续积分最大步长 | `dtmax = 10 s`（耦合支路） |
+| 凝结积分器 | `QNDF`；质量绝对容差 10⁻²⁶ kg，相对容差 10⁻⁶ |
 | 活化判据 | 湿半径不小于 1 μm，即湿直径不小于 2 μm |
 | 动态模态阈值 | 当前干直径 60 nm；小于阈值为 Aitken，大于等于阈值为“大粒径/云滴”类 |
 | 湍流参数 | `epsilon = 0.01 m² s⁻³`，`R_lambda = 50` |
-| 粒径谱边界 | 约 5.01 nm–31.6 μm，共 95 个对数等距区间 |
+| 粒径谱边界 | 约 5.01 nm–199.5 μm，间隔 0.04 dex |
 
 水汽状态是外部给定且不因粒子凝结而耗尽，所以这是固定过饱和度下的理想化活化实验，而不是封闭气块中的水汽守恒模拟。
 
@@ -443,27 +443,27 @@ $$
 | 情景 | 过程 |
 |---|---|
 | `activation_only` | 仅 H₂O 凝结 |
-| `activation_with_coagulation` | H₂O 凝结 + Brownian、重力和 Ayala 湍流复合凝并 |
+| `activation_with_coagulation` | H₂O 凝结 + Brownian 核与完整 Ayala 核 |
 
-含凝并情景使用 `NonCNMCCoagulationProcess(total_kernel, LocalMajorant())`，并与凝结过程通过 `solve_split` 耦合。两个情景记录相同的基础诊断，含凝并情景额外记录三类粒子对的核贡献：
+含凝并情景使用 `NonCNMCCoagulationProcess(kernel, VariableRateDirect())`。通过 `ParticleProblem` 将水汽冷凝与变强度凝并连续耦合，沿湿粒径的演化轨迹积分总碰撞强度。仅凝结情景为确定性对照，同一初态只需积分一次。两个情景记录相同的基础诊断和速率序列。仅凝结情景的凝并速率均为零。含凝并情景按以下三类粒子对统计速率：
 
 - Aitken–Aitken；
 - 大粒径–大粒径；
 - Aitken–大粒径交叉对。
 
-每一类内部再区分 Brownian、重力和湍流贡献。
+每类同时保存 Brownian、静止空气重力、完整 Ayala、湍流增量和总速率。图 7 对每次重复以该类瞬时总速率为分母，绘出 Brownian、重力和有符号湍流增量的贡献率。分母为零的时点不计入该类均值。
 
-需要注意：这里的模态 ID 按**当前 SO₄ 质量对应的干直径**和 60 nm 阈值重新计算，并非永久记录粒子的初始来源。凝并后越过阈值的粒子会改变类别。因此绘图中的 “Droplet (200 nm)” 更准确地说是“当前干直径不小于 60 nm 的大粒径类”，不等同于只追踪初始 200 nm 模态。
+需要注意：这里的模态 ID 按**当前 SO₄ 质量对应的干直径**和 60 nm 阈值重新计算，并非永久记录粒子的初始来源。凝并后越过阈值的粒子会改变类别。图中大粒子类包含当前干直径不小于 60 nm 的全部粒子。
 
 ### 6.4 绘图诊断与科学问题
 
 绘图包括：
 
-- 两个动态粒径类各自的 `N/N0`；
+- 前 60 s 两个动态粒径类各自的 `N/N0`，仅凝结时两类重合；
 - 平均湿粒径随时间的变化；
 - 三类粒子对中 Brownian/重力/湍流核的贡献比例；
-- 最终时刻按当前干粒径分箱的活化比例；
-- 两情景湿粒径谱的时间演化热图。
+- 仅冷凝支路终点按当前干粒径分箱的活化比例；
+- 两情景的集合平均湿粒径谱，采用相同的 0.06 dex 高斯带宽和对数色标，先按各次重复的计算体积归一化，再逐时刻平均。平均湿粒径与粒径谱的时间轴在前 60 s 为线性，之后为对数。
 
 该成对对照主要想回答：
 
@@ -504,7 +504,7 @@ $$
 | `plot_single_component_coagulation.py` | 比较粒子数衰减、谱迁移、有效损失率与复合核构成 |
 | `simulate_mixing_state_coagulation.jl` | 执行 SO₄/BC Brownian 凝并并输出粒子组成和混合态指数 |
 | `plot_mixing_state_coagulation.py` | 绘制混合态演化，并计算 CCN/光学内混近似偏差 |
-| `simulate_activation_coagulation_comparison.jl` | 构造活化-only 与活化+凝并的成对过程模拟 |
-| `plot_activation_coagulation_comparison.py` | 比较模态数浓度、湿粒径、核归因和尺寸分辨活化 |
+| `fig7_vrj/framework.jl` 与 `fig7_vrj/pack_framework.jl` | 连续耦合模拟、仅冷凝对照与输出 |
+| `fig7_vrj/plot.py` 与 `plot_activation_coagulation_comparison.py` | 比较模态数浓度、湿粒径、核归因和尺寸分辨活化 |
 | `simulation_io.jl` | 统一重复数、公共诊断量及 HDF5 写出格式 |
 | `Project.toml` | 声明 Julia 1.10 和示例所需 Julia 依赖 |

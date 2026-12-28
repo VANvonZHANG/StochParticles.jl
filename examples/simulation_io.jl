@@ -105,9 +105,9 @@ function write_vector(parent, name, values)
     return parent[key]
 end
 
-function write_matrix(parent, name, values::AbstractMatrix)
+function write_matrix(parent, name, values::AbstractMatrix; options...)
     key = _assert_new_dataset(parent, name)
-    parent[key] = values
+    setindex!(parent, values, key; options...)
     return parent[key]
 end
 
@@ -258,7 +258,7 @@ function _validate_record_keys(records)
     return reference_keys
 end
 
-function _write_extra_record_field!(rep_group, records, field)
+function _write_extra_record_field!(rep_group, records, field; matrix_options = (;))
     values = _record_vector(records, field)
     if isempty(values)
         return nothing
@@ -288,7 +288,7 @@ function _write_extra_record_field!(rep_group, records, field)
         for value in values
             width = max(width, length(value))
         end
-        write_matrix(rep_group, string(field), padded_columns(values, width))
+        write_matrix(rep_group, string(field), padded_columns(values, width); matrix_options...)
         return nothing
     end
 
@@ -301,6 +301,7 @@ function write_records_common!(
         n_sim,
         bin_edges;
         dry_diameter_initial = Float64[],
+        matrix_options = (;),
         extra_attrs = Dict{String, Any}())
     n_sim >= 1 || throw(ArgumentError("n_sim must be at least 1, got $n_sim"))
     edges = Float64.(collect(bin_edges))
@@ -353,13 +354,14 @@ function write_records_common!(
         _scalar_record_vector(Float64, records, :p90_diameter))
 
     diameter_vectors = _record_vector(records, :diameter_samples)
-    write_matrix(rep_group, "diameter_samples", padded_columns(diameter_vectors, n_sim))
+    write_matrix(rep_group, "diameter_samples", padded_columns(diameter_vectors, n_sim);
+        matrix_options...)
     write_matrix(rep_group, "size_distribution_raw",
-        _fixed_width_record_matrix(records, :size_distribution_raw, n_bins))
+        _fixed_width_record_matrix(records, :size_distribution_raw, n_bins); matrix_options...)
 
     for field in record_keys
         if !(field in _COMMON_RECORD_FIELDS)
-            _write_extra_record_field!(rep_group, records, field)
+            _write_extra_record_field!(rep_group, records, field; matrix_options)
         end
     end
 
