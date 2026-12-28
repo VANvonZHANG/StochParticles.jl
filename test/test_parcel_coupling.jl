@@ -146,15 +146,16 @@ end
 end
 
 @testset "M3-4: competition signature" begin
-    n_sim = 300
-    particles_bi, _, _ = _m3_population(n_sim, 202, 1.12e12)
-    _, rec_bi = _closed_loop_run(particles_bi, n_sim, 1.12e12)
-    _,
-    rec_a = _closed_loop_run(
-        _m3_mono_population(n_sim, 203, 6.0e-8, 1.45, 8.0e11), n_sim, 8.0e11)
-    _,
-    rec_c = _closed_loop_run(
-        _m3_mono_population(n_sim, 204, 1.6e-7, 1.55, 3.2e11), n_sim, 3.2e11)
+    # Pair the exact same particles across runs. The 5:2 count ratio
+    # matches the mode concentrations so all three parcels have equal volume.
+    n_a, n_c = 215, 86
+    particles_a = _m3_mono_population(n_a, 203, 6.0e-8, 1.45, 8.0e11)
+    particles_c = _m3_mono_population(n_c, 204, 1.6e-7, 1.55, 3.2e11)
+    particles_bi = vcat(particles_a, particles_c)
+    sol_bi, rec_bi = _closed_loop_run(particles_bi, n_a + n_c, 1.12e12)
+    sol_a, rec_a = _closed_loop_run(particles_a, n_a, 8.0e11)
+    sol_c, rec_c = _closed_loop_run(particles_c, n_c, 3.2e11)
+    @test all(sol -> sol.retcode == ReturnCode.Success, (sol_bi, sol_a, sol_c))
     Nd_bi = rec_bi[end].act_frac * 1.12e12
     Nd_a = rec_a[end].act_frac * 8.0e11
     Nd_c = rec_c[end].act_frac * 3.2e11

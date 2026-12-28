@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-28
+
+### Fixed
+- `LocalMajorant` now refreshes the collision bound at the merged particle's
+  actual position when removing its partner moves it out of the last active
+  slot. Regression tests cover both orders of the colliding pair (#54).
+- The condensation regression uses mass-scale tolerances. The parcel competition
+  check uses the same particles in the separate and combined runs.
+
 ## [0.14.0] - 2026-10-14
 
 ### Added
@@ -528,4 +537,7 @@ changes — the minor bump marks the milestone.
 [0.10.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.9.1...v0.10.0
 [0.11.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.10.0...v0.11.0
 [0.12.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.11.0...v0.12.0
-[unreleased]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.12.0...HEAD
+[0.13.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.12.0...v0.13.0
+[0.14.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.13.0...v0.14.0
+[0.14.1]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.0...v0.14.1
+[unreleased]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.1...HEAD

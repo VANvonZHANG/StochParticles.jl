@@ -602,6 +602,10 @@ change; bounds are raised, never lowered.
 function refresh_local_bounds!(
         kernel, u, sys::ParticleSystem{A}, bounds, process, i, j) where {A}
     n = sys.n_active
+    # Swap-delete moved the merged last particle into j and cleared i.
+    if i > n
+        i, j = j, i
+    end
     A_val = Val(A)
     μ_i = get_particle(u, i, A_val)
     b_i = 0.0
