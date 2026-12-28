@@ -36,6 +36,6 @@ abstract type CoagulationKernel{A} end
 Supertype for coagulation pair-selection sampling strategies.
 Different strategies trade off between per-event cost and acceptance rate.
 
-Subtypes must implement `compute_majorant(sampling, kernel, u, sys)`.
+Global upper-bound strategies implement `compute_majorant(sampling, kernel, u, sys)`.
 """
 abstract type CoagulationSampling end

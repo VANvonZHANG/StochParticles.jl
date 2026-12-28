@@ -18,7 +18,7 @@ include("interface.jl")
 export ParticleSystem, ParticleProblem, species_val
 export get_particle, set_particle!, make_u0, total_mass
 export PhysicsProcess, provides_drift
-export CoagulationKernel, CoagulationSampling
+export CoagulationKernel, CoagulationSampling, VariableRateDirect
 export BrownianKernel, GlobalMajorant, LocalMajorant, CompositeKernel, GravitationalKernel,
        AyalaTurbulentKernel, AtmosphericParameters, make_kernel
 export CoagulationProcess, NonCNMCCoagulationProcess, step_coagulation!,

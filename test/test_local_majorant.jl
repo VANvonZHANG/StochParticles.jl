@@ -46,6 +46,21 @@ end
     end
 end
 
+@testset "Local bounds follow a merged particle through swap-delete" begin
+    kernel = GravitationalKernel(1.8e-5, 1.2, 1000.0, 9.81, SVector(1000.0))
+    proc = NonCNMCCoagulationProcess(kernel, LocalMajorant())
+    # The merged drop increases the maximum kernel for both remaining rows.
+    for (i, j) in ((3, 2), (2, 3))
+        u = make_u0([SVector(1.0e-13), SVector(2.0e-13), SVector(3.0e-13)])
+        sys = ParticleSystem(Val(1), 3, 1.0e-6, t -> SVector(0.0))
+        bounds = StochParticles.local_majorant_bounds(kernel, u, sys)
+        StochParticles.non_cnmc_coagulate!(u, sys, Val(1), i, j)
+        StochParticles.refresh_local_bounds!(kernel, u, sys, bounds, proc, i, j)
+        fresh = StochParticles.local_majorant_bounds(kernel, u, sys)
+        @test all(bounds[1:(sys.n_active)] .>= fresh)
+    end
+end
+
 @testset "step_coagulation! frozen SSA statistics" begin
     kernel = BrownianKernel(293.15, 101325.0, SVector(1000.0))
     masses = vcat(fill(1.0e-19, 10), fill(1.0e-16, 10))
