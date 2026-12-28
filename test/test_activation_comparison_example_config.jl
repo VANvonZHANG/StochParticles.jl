@@ -87,10 +87,8 @@ end
     sol_only, rec_only = solve_activation_scenario(cfg, particles, :activation_only)
     @test sol_only.retcode == ReturnCode.Success
     last = rec_only[end]
-    # At t = 30 s activated droplets have wet radius well below the 1 um flag
-    # threshold (r ~ sqrt(t)), so only the Aitken-zero side of the separation
-    # and number conservation are asserted here; the droplet == 1.0 check runs
-    # on the 600 s smoke run.
+    @test last.activation_fraction_droplet == 1.0
+    @test all(u -> all(>=(0.0), u), sol_only.u)
     @test last.activation_fraction_aitken == 0.0
     @test last.number_concentration_aitken ≈ rec_only[1].number_concentration_aitken
     @test last.number_concentration_droplet ≈ rec_only[1].number_concentration_droplet

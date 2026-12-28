@@ -312,12 +312,17 @@ function solve_activation_scenario(cfg::ActivationComparisonConfig, particles, s
         return merge_record(base, merge(extras, kernel_attribution_by_class(u, sys, parts, cfg)))
     end
 
+    n = cfg.n_sim * A
+    jac = rhs_jac_prototype(cfg.n_sim, A)[1:n, 1:n]
     return solve_split(
         deepcopy(particles),
         cfg.volume,
         gas_fn(cfg),
         processes,
-        Tsit5();
+        QNDF();
+        jac_prototype = jac,
+        abstol = 1.0e-26,
+        reltol = 1.0e-6,
         tspan = cfg.tspan,
         n_sim = cfg.n_sim,
         dt_split = cfg.dt_split,
@@ -338,6 +343,9 @@ function case_attributes(cfg::ActivationComparisonConfig, scenario)
         "t_end" => Float64(cfg.tspan[2]),
         "saveat" => cfg.saveat,
         "dt_split" => cfg.dt_split,
+        "drift_solver" => "QNDF",
+        "drift_abstol_kg" => 1.0e-26,
+        "drift_reltol" => 1.0e-6,
         "aitken_dg" => cfg.aitken_dg,
         "aitken_sigma_g" => cfg.aitken_sigma_g,
         "aitken_concentration" => cfg.aitken_concentration,
