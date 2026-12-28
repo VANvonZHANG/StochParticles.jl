@@ -14,6 +14,23 @@ using StaticArrays
         @test kernel(μ_i, μ_j) ≈ kernel(μ_j, μ_i)
     end
 
+    @testset "Brownian transport across aerosol and droplet radii" begin
+        kernel = BrownianKernel(288.15, 80000.0, SVector(1000.0))
+        mass(r_um) = SVector(4pi/3 * (r_um*1e-6)^3 * 1000.0)
+        # Jacobson Eq. 15.33 independently evaluated with 70-decimal precision.
+        for (r1,
+            r2,
+            expected) in ((0.005, 0.08, 4.9426050787368086e-14),
+            (0.03, 10.0, 2.5656450052371215e-13),
+            (10.0, 30.0, 7.941757152069486e-16),
+            (100.0, 250.0, 7.24870622024412e-16))
+            i, j = mass(r1), mass(r2)
+            @test kernel(i, j) ≈ expected rtol=2e-11
+            @test kernel(i, j) == StochParticles.brownian_pair(
+                StochParticles.brownian_particle(kernel, i), StochParticles.brownian_particle(kernel, j))
+        end
+    end
+
     @testset "CompositeKernel" begin
         k1 = BrownianKernel(293.15, 101325.0, SVector(1000.0))
         k2 = BrownianKernel(293.15, 101325.0, SVector(1000.0))
@@ -64,11 +81,17 @@ using StaticArrays
         kernel = AyalaTurbulentKernel(
             0.01, 50.0, 1.48e-5, 1.225, 1000.0, 9.81, SVector(1000.0))
 
-        # epsilon <= 0 throws
+        @test AyalaTurbulentKernel{1}(0.01, 50, 1.48e-5, 1.225, 1000, 9.81,
+            SVector(1000.0)) isa AyalaTurbulentKernel{1}
+        @test_throws MethodError AyalaTurbulentKernel{2}(
+            0.01, 50, 1.48e-5, 1.225, 1000, 9.81,
+            SVector(1000.0))
+        # Negative dissipation is invalid. At zero dissipation only settling remains.
         @test_throws DomainError AyalaTurbulentKernel(
             -0.01, 50.0, 1.48e-5, 1.225, 1000.0, 9.81, SVector(1000.0))
-        @test_throws DomainError AyalaTurbulentKernel(
+        stagnant = AyalaTurbulentKernel(
             0.0, 50.0, 1.48e-5, 1.225, 1000.0, 9.81, SVector(1000.0))
+        gravity = GravitationalKernel(stagnant)
 
         # Zero-size particles -> K = 0
         μ_zero = SVector(0.0)
@@ -85,6 +108,8 @@ using StaticArrays
         μ_10um = SVector(5.0e-16)   # ~10 μm
         K_bi = kernel(μ_10um, μ_20um)
         @test K_bi > 0.0
+        @test stagnant(μ_10um, μ_20um) ≈ gravity(μ_10um, μ_20um) rtol=5e-15
+        @test stagnant(μ_20um, μ_20um) == 0.0
 
         # Symmetry
         @test K_bi ≈ kernel(μ_20um, μ_10um)
@@ -120,25 +145,67 @@ using StaticArrays
         @test @inferred(K_total(μ_small, μ_large)) > 0.0
     end
 
-    @testset "Three-kernel CompositeKernel" begin
-        params = AtmosphericParameters(293.15, 1.0e5)
+    @testset "Brownian plus complete Ayala kernel" begin
         densities = SVector(1000.0)
+        params = standard_cloud_atmosphere()
+        mass(r_um) = SVector((4pi/3) * (r_um * 1e-6)^3 * densities[1])
+        total = make_kernel(params, 0.01, 50.0, densities)
+        ayala = total.k2
+        gravity = GravitationalKernel(ayala)
+        for (r1, r2) in ((0.015, 0.015), (0.03, 0.1), (10.0, 20.0), (30.0, 30.0))
+            i, j = mass(r1), mass(r2)
+            prepared_i, prepared_j = StochParticles.ayala_particle.(Ref(ayala), (i, j))
+            b, gt = total.k1(i, j), StochParticles.ayala_pair(ayala, prepared_i, prepared_j)
+            g = StochParticles.gravity_pair(prepared_i, prepared_j)
+            @test g ≈ gravity(i, j) rtol=1e-14
+            @test total(i, j) ≈ b + gt
+            @test total(i, j) ≈ b + g + (gt - g)
+        end
+    end
 
-        K_brown = BrownianKernel(params.T, params.p, densities)
-        K_grav = GravitationalKernel(
-            params.mu_f, params.rho_f, params.rho_p, params.g, densities)
-        K_turb = AyalaTurbulentKernel(
-            0.01, 50.0, params.nu, params.rho_f, params.rho_p, params.g, densities)
+    @testset "Ayala velocity covariance and settling" begin
+        mass(r_um) = SVector((4pi/3) * (r_um * 1e-6)^3 * 1000)
+        model(eps, re) = AyalaTurbulentKernel(
+            eps, re, 1.5e-5, 1.2, 1000.0, 9.81, SVector(1000.0))
+        # Independent numerical quadrature of Eqs. 72–73, using x = zw,
+        # y = z(1-w) for the dimensionless particle look-back times.
+        for (r1,
+            r2,
+            e,
+            re,
+            expected) in (
+            (10.0, 20.0, 0.01, 50.0, 1.0233147877995948e-10),
+            (15.0, 15.2, 0.01, 50.0, 2.7234829012350805e-12),
+            (13.0, 13.0, 0.04, 72.41, 3.114444192576879e-12))
+            kernel = model(e, re)
+            @test kernel(mass(r1), mass(r2)) ≈ expected rtol=1e-9
+        end
+        # Part II, Fig. 19a and concluding paragraph: about threefold enhancement.
+        cloud = model(0.06, 20_000.0)
+        i, j = mass(10), mass(20)
+        @test 2.8 < cloud(i, j)/GravitationalKernel(cloud)(i, j) < 3.2
 
-        K_combined = CompositeKernel(K_brown, CompositeKernel(K_grav, K_turb))
-
-        μ_10um = SVector(5.0e-16)
-        μ_20um = SVector(4.0e-15)
-
-        K_total = K_combined(μ_10um, μ_20um)
-        K_sum = K_brown(μ_10um, μ_20um) + K_grav(μ_10um, μ_20um) + K_turb(μ_10um, μ_20um)
-
-        @test K_total ≈ K_sum
+        # Both time and space correlations have a continuous repeated-pole limit.
+        time_threshold = (4sqrt(15) - 11 + sqrt((11 - 4sqrt(15))^2 + 28*205*4sqrt(15))) / 14
+        for critical in (time_threshold, 60.0)
+            reference = model(0.01, critical)(i, j)
+            for re in (critical*(1 - 1e-7), critical*(1 + 1e-7))
+                @test model(0.01, re)(i, j) ≈ reference rtol=1e-7
+            end
+        end
+        kernel = model(0.01, 50.0)
+        for radius in (0.005, 0.03, 0.1, 1.0, 10.0, 29.99, 30.0, 30.01, 100.0, 250.0)
+            i = mass(radius)
+            almost_i = mass(radius*(1+1e-13))
+            @test kernel(i, i) > 0
+            @test kernel(i, almost_i) ≈ kernel(i, i) rtol=3e-4
+            p = StochParticles.ayala_particle(kernel, i)
+            stokes = StochParticles.terminal_velocity_stokes(
+                p.radius, 1000.0, 1.2, 1.5e-5*1.2, 9.81)
+            @test p.velocity * (1 + 0.15*(2p.radius*p.velocity/1.5e-5)^0.687) ≈ stokes
+        end
+        @test model(1e-14, 50.0)(mass(10), mass(20)) ≈
+              GravitationalKernel(kernel)(mass(10), mass(20)) rtol=1e-6
     end
 end
 
