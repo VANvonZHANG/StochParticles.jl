@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-28
+
+### Added
+- `NonCNMCCoagulationProcess(kernel, VariableRateDirect())` couples continuous
+  growth to coagulation at fixed volume. SciML integrates the total collision
+  rate along the ODE solution and samples a pair using the rates at the event.
+  `ParticleProblem` now accepts `rng` and `jac_prototype` (#57).
+- `examples/fig7_vrj/` reproduces the 1,000-particle, 600 s comparison of
+  condensation alone and condensation with coagulation over 20 seeds (#60).
+- Scripts for comparing parcel simulations with pyrcel using the same initial
+  populations and harmonized physical constants (#51).
+
+### Changed
+- The single-component, mixing-state and continuous activation examples share
+  a weighted pair sampler that uses one uniform draw per collision. Seeded
+  trajectories can differ from earlier versions (#56, #58–60).
+- The single-component analysis integrates signed collision rates on each
+  replicate's time grid. Mixing-state plots retain pure components at both
+  composition boundaries and normalize each replicate by its volume (#58–59).
+
+### Fixed
+- Corrected Brownian transport and Ayala settling velocities. `make_kernel`
+  now counts differential settling once, as part of the complete Ayala kernel.
+  The kernel rejects nonfinite Ayala rates (#55, #60).
+- The updated simulation drivers refuse to replace existing HDF5 archives
+  (#58–60).
+
+### Breaking changes and compatibility
+- Requires JumpProcesses 9.16.1 or later in the 9.x series. `VariableRateDirect`
+  supports one jump channel and a forward interval starting at zero. Use it
+  through `ParticleProblem` with continuous drifts. `solve_split` rejects it.
+- The composite kernel layout changed from nested gravity and turbulence terms
+  to Brownian plus complete Ayala. Regenerate older archives that lack the new `rate_*` fields before plotting
+  kernel contributions. The single-component analysis requires NumPy 2.0+.
+
+## [0.14.1] - 2026-12-28
+
+### Fixed
+- `LocalMajorant` now refreshes the collision bound at the merged particle's
+  actual position when removing its partner moves it out of the last active
+  slot. Regression tests cover both orders of the colliding pair (#54).
+- The condensation regression uses mass-scale tolerances. The parcel competition
+  check uses the same particles in the separate and combined runs.
+
 ## [0.14.0] - 2026-10-14
 
 ### Added
@@ -528,4 +572,8 @@ changes — the minor bump marks the milestone.
 [0.10.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.9.1...v0.10.0
 [0.11.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.10.0...v0.11.0
 [0.12.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.11.0...v0.12.0
-[unreleased]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.12.0...HEAD
+[0.13.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.12.0...v0.13.0
+[0.14.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.13.0...v0.14.0
+[0.14.1]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.0...v0.14.1
+[0.15.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.1...v0.15.0
+[unreleased]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.15.0...HEAD
