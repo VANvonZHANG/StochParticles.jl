@@ -60,7 +60,7 @@ Used by the Majorant/Null-event method to upper-bound the coagulation
 rate and drive the acceptance/rejection step.
 
 # Implementation contract
-Concrete subtypes of `CoagulationSampling` must implement this method.
+Strategies that use a global upper bound must implement this method.
 """
 function compute_majorant(sampling::CoagulationSampling, kernel, u, sys)
     error("$(typeof(sampling)) must implement `compute_majorant`")

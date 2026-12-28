@@ -6,6 +6,7 @@ provides_drift
 CondensationProcess
 apply_drift
 CoagulationProcess
+NonCNMCCoagulationProcess
 EmissionProcess
 DilutionProcess
 make_ode_func

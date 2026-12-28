@@ -42,6 +42,10 @@ coag = CoagulationProcess(kernel, GlobalMajorant())
 
 When two particles coagulate, the package uses CNMC (Constant Number Monte Carlo) to maintain the particle count: merge + clone + volume rescale.
 
+This example uses a constant-rate jump. It holds the collision rate fixed
+between jumps even as the drift changes particle masses. For continuous
+updates at fixed volume, see the [variable-rate example](index.md#Quick-Start).
+
 ### Emission (Stochastic Jump)
 
 New particles are injected via a Poisson process:
