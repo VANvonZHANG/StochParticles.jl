@@ -6,9 +6,7 @@ using StochParticles
 include("simulation_io.jl")
 
 const SINGLE_COMPONENT_BASENAME = "single_component_coagulation"
-const A = 1
-const EQUAL_KERNEL_FRACTIONS = (1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0)
-const SINGLE_COMPONENT_DEFAULT_N_SIM = 1000
+const SINGLE_COMPONENT_DEFAULT_N_SIM = 5000
 const TIME_MAJOR_COMPAT_DATASETS = Set([
     "diameter_samples",
     "size_distribution_raw",
@@ -38,38 +36,6 @@ function overwrite_initial_diameter_datasets!(rep_group, diameter_initial, bin_e
     rep_group["diameter_samples"][1, :] = diameters
     rep_group["size_distribution_raw"][1, :] = dNdlogD_from_diameters(diameters, bin_edges, volume)
     return nothing
-end
-
-function kernel_fraction_triplet(u, sys, parts)
-    sys.n_active < 2 && return EQUAL_KERNEL_FRACTIONS
-
-    brownian_sum = 0.0
-    gravitational_sum = 0.0
-    turbulent_sum = 0.0
-    for i in 1:(sys.n_active - 1)
-        μ_i = get_particle(u, i, Val(A))
-        for j in (i + 1):(sys.n_active)
-            μ_j = get_particle(u, j, Val(A))
-            brownian_sum += max(parts.brownian(μ_i, μ_j), 0.0)
-            gravitational_sum += max(parts.gravitational(μ_i, μ_j), 0.0)
-            turbulent_sum += max(parts.turbulent(μ_i, μ_j), 0.0)
-        end
-    end
-
-    total = brownian_sum + gravitational_sum + turbulent_sum
-    if !isfinite(total) || total <= 0.0
-        return EQUAL_KERNEL_FRACTIONS
-    end
-
-    return (brownian_sum / total, gravitational_sum / total, turbulent_sum / total)
-end
-
-function kernel_fraction_triplet(component_sums::NTuple{3, Float64})
-    total = component_sums[1] + component_sums[2] + component_sums[3]
-    if !isfinite(total) || total <= 0.0
-        return EQUAL_KERNEL_FRACTIONS
-    end
-    return (component_sums[1] / total, component_sums[2] / total, component_sums[3] / total)
 end
 
 function initial_particles(n_sim, mode_small, sigma_small, mode_large, sigma_large, density)
@@ -104,9 +70,12 @@ function case_attributes(cfg)
         "n_sim" => cfg.n_sim,
         "volume" => cfg.volume,
         "coagulation_method" => "direct_ssa_non_cnmc",
+        "pair_selection" => "sample_upper_pair (upper triangle, one uniform draw)",
         "t_start" => Float64(cfg.tspan[1]),
         "t_end" => Float64(cfg.tspan[2]),
         "saveat" => cfg.saveat,
+        "rate_units" => "s^-1",
+        "rate_definition" => "Unordered active pairs divided by the computational volume; rate_ayala_total includes still-air gravity.",
         "notes" => cfg.notes
     )
 end
@@ -131,8 +100,7 @@ function build_aerosol_case()
             Random.seed!(seed)
             initial_particles(n_sim, 5.0e-9, 1.5, 1.0e-7, 1.5, 1800.0)
         end,
-        build_kernel = () -> BrownianKernel(params.T, params.p, densities),
-        kernel_parts = nothing
+        build_kernel = () -> BrownianKernel(params.T, params.p, densities)
     )
 end
 
@@ -140,13 +108,6 @@ function build_cloud_case()
     params = standard_cloud_atmosphere()
     densities = SVector(1000.0)
     n_sim = single_component_n_sim()
-    brownian = BrownianKernel(params.T, params.p, densities)
-    gravitational = GravitationalKernel(
-        params.mu_f, params.rho_f, params.rho_p, params.g, densities)
-    turbulent = AyalaTurbulentKernel(
-        0.01, 50.0, params.nu, params.rho_f, params.rho_p, params.g, densities)
-    parts = (brownian = brownian, gravitational = gravitational, turbulent = turbulent)
-
     return (
         name = "cloud_composite",
         species_names = ["H2O"],
@@ -163,8 +124,7 @@ function build_cloud_case()
             Random.seed!(seed)
             initial_particles(n_sim, 5.0e-6, 1.3, 2.5e-5, 1.3, 1000.0)
         end,
-        build_kernel = () -> make_kernel(params, 0.01, 50.0, densities),
-        kernel_parts = () -> parts
+        build_kernel = () -> make_kernel(params, 0.01, 50.0, densities)
     )
 end
 
@@ -214,224 +174,120 @@ function coagulation_record(t, masses, active_particles, cfg, component_sums)
         size_distribution_raw = dNdlogD_from_diameters(diameters, cfg.bin_edges, cfg.volume)
     )
 
-    component_sums === nothing && return base
-    brownian_frac, gravitational_frac,
-    turbulent_frac = kernel_fraction_triplet(component_sums)
-    return merge_record(base,
+    brownian, gravity, ayala = component_rates(component_sums, cfg.volume)
+    return merge(base,
         (
-            kernel_fraction_brownian = brownian_frac,
-            kernel_fraction_gravitational = gravitational_frac,
-            kernel_fraction_turbulent = turbulent_frac
+            rate_brownian = brownian,
+            rate_gravity_still = gravity,
+            rate_ayala_total = ayala,
+            rate_turbulence_increment = ayala - gravity,
+            rate_total = brownian + ayala
         ))
 end
 
-function pair_kernel_value(kernel, mass_i, mass_j)
-    return max(kernel(SVector{1, Float64}(mass_i), SVector{1, Float64}(mass_j)), 0.0)
+component_rates(s::SVector{1}, volume) = (s[1] / volume, 0.0, 0.0)
+component_rates(s::SVector{3}, volume) = Tuple(s / volume)
+total_kernel(s::SVector{1}) = s[1]
+total_kernel(s::SVector{3}) = s[1] + s[3]
+
+function prepare_particle(kernel::BrownianKernel, mass)
+    StochParticles.brownian_particle(kernel, SVector(mass))
+end
+function prepare_particle(kernel::CompositeKernel, mass)
+    return (brownian = prepare_particle(kernel.k1, mass),
+        ayala = StochParticles.ayala_particle(kernel.k2, SVector(mass)))
 end
 
-function initialize_kernel_cache!(kernel_cache, masses, active_particles, kernel)
-    fill!(kernel_cache, 0.0)
-    total = 0.0
-    for i in 1:(active_particles - 1)
-        mass_i = masses[i]
-        for j in (i + 1):active_particles
-            value = pair_kernel_value(kernel, mass_i, masses[j])
-            kernel_cache[i, j] = value
-            kernel_cache[j, i] = value
-            total += value
-        end
+pair_components(::BrownianKernel, p, q) = SVector(StochParticles.brownian_pair(p, q))
+function pair_components(kernel::CompositeKernel, p, q)
+    return SVector(StochParticles.brownian_pair(p.brownian, q.brownian),
+        StochParticles.gravity_pair(p.ayala, q.ayala), StochParticles.ayala_pair(kernel.k2, p.ayala, q.ayala))
+end
+
+# Each unordered pair occupies one slot. Row i contains the sums for partners j > i.
+function initial_cache(kernel, initial_masses)
+    particles = [prepare_particle(kernel, μ[1]) for μ in initial_masses]
+    n = length(particles)
+    value = pair_components(kernel, particles[1], particles[2])
+    pairs = Vector{typeof(value)}(undef, n * (n - 1) ÷ 2)
+    rows = fill(zero(value), n)
+    for j in 2:n, i in 1:(j - 1)
+
+        v = pair_components(kernel, particles[i], particles[j])
+        pairs[StochParticles.upper_pair_index(i, j)] = v
+        rows[i] += v
     end
-    return total
+    return (; particles, pairs, rows)
 end
 
-function initialize_component_caches!(component_caches, masses, active_particles, parts)
-    component_sums = zeros(Float64, length(component_caches))
-    kernels = (parts.brownian, parts.gravitational, parts.turbulent)
-    for cache in component_caches
-        fill!(cache, 0.0)
-    end
-
-    for i in 1:(active_particles - 1)
-        mass_i = masses[i]
-        for j in (i + 1):active_particles
-            mass_j = masses[j]
-            for component_idx in eachindex(component_caches)
-                value = pair_kernel_value(kernels[component_idx], mass_i, mass_j)
-                component_caches[component_idx][i, j] = value
-                component_caches[component_idx][j, i] = value
-                component_sums[component_idx] += value
-            end
-        end
-    end
-    return (component_sums[1], component_sums[2], component_sums[3])
+@inline function replace_pair!(pairs, rows, i, j, value)
+    index = StochParticles.upper_pair_index(i, j)
+    rows[min(i, j)] += value - pairs[index]
+    pairs[index] = value
 end
 
-function sum_upper(cache, active_particles)
-    total = 0.0
-    for i in 1:(active_particles - 1)
-        for j in (i + 1):active_particles
-            total += cache[i, j]
-        end
-    end
-    return total
-end
-
-function component_sums_from_caches(component_caches, active_particles)
-    return (
-        sum_upper(component_caches[1], active_particles),
-        sum_upper(component_caches[2], active_particles),
-        sum_upper(component_caches[3], active_particles)
-    )
-end
-
-function refresh_cache_index!(cache, masses, active_particles, kernel, idx)
-    if idx < 1 || idx > active_particles
-        return nothing
-    end
-    for k in 1:active_particles
-        if k == idx
-            cache[idx, idx] = 0.0
-        else
-            value = pair_kernel_value(kernel, masses[idx], masses[k])
-            cache[idx, k] = value
-            cache[k, idx] = value
-        end
-    end
-    return nothing
-end
-
-function refresh_component_cache_index!(
-        component_caches, masses, active_particles, parts, idx)
-    kernels = (parts.brownian, parts.gravitational, parts.turbulent)
-    for component_idx in eachindex(component_caches)
-        refresh_cache_index!(
-            component_caches[component_idx], masses, active_particles, kernels[component_idx], idx)
-    end
-    return nothing
-end
-
-function zero_cache_index!(cache, idx)
-    cache[idx, :] .= 0.0
-    cache[:, idx] .= 0.0
-    return nothing
-end
-
-function sample_pair_from_cache(cache, active_particles, total_kernel_sum)
-    target = rand() * total_kernel_sum
-    cumulative = 0.0
-    for i in 1:(active_particles - 1)
-        for j in (i + 1):active_particles
-            cumulative += cache[i, j]
-            if cumulative >= target
-                return i, j
-            end
-        end
-    end
-    return active_particles - 1, active_particles
-end
-
-function update_after_coagulation!(
-        kernel_cache, component_caches, masses, active_particles, kernel, parts, i, j)
+function merge_pair!(kernel, masses, particles, pairs, rows, n, i, j)
     masses[i] += masses[j]
-    if j < active_particles
-        masses[j] = masses[active_particles]
-    end
-    masses[active_particles] = 0.0
-
-    new_active_particles = active_particles - 1
-    zero_cache_index!(kernel_cache, active_particles)
-    if component_caches !== nothing
-        for cache in component_caches
-            zero_cache_index!(cache, active_particles)
+    particles[i] = prepare_particle(kernel, masses[i])
+    if j < n
+        masses[j] = masses[n]
+        particles[j] = particles[n]
+        for k in 1:(n - 1)
+            k == j && continue
+            replace_pair!(pairs, rows, k, j, pairs[StochParticles.upper_pair_index(k, n)])
         end
     end
-
-    refresh_cache_index!(kernel_cache, masses, new_active_particles, kernel, i)
-    if j <= new_active_particles
-        refresh_cache_index!(kernel_cache, masses, new_active_particles, kernel, j)
+    for k in 1:(n - 1)
+        replace_pair!(pairs, rows, k, n, zero(eltype(pairs)))
     end
-
-    if component_caches !== nothing
-        refresh_component_cache_index!(
-            component_caches, masses, new_active_particles, parts, i)
-        if j <= new_active_particles
-            refresh_component_cache_index!(
-                component_caches, masses, new_active_particles, parts, j)
-        end
+    for k in 1:(n - 1)
+        k == i && continue
+        replace_pair!(
+            pairs, rows, i, k, pair_components(kernel, particles[i], particles[k]))
     end
-
-    return new_active_particles
+    rows[n - 1] = zero(eltype(rows))
 end
 
-function direct_coagulation_records(cfg, initial_masses)
-    masses = [Float64(μ[1]) for μ in initial_masses]
-    active_particles = length(masses)
-    active_particles == cfg.n_sim ||
-        throw(DimensionMismatch("initial particles length $(length(masses)) must equal n_sim $(cfg.n_sim)"))
+function sample_pair(pairs, rows, n, total)
+    return StochParticles.sample_upper_pair(Random.default_rng(), n, total,
+        i -> total_kernel(rows[i]),
+        (i, j) -> total_kernel(pairs[StochParticles.upper_pair_index(i, j)]))
+end
 
-    kernel = cfg.build_kernel()
-    parts = cfg.kernel_parts === nothing ? nothing : cfg.kernel_parts()
-    kernel_cache = zeros(Float64, cfg.n_sim, cfg.n_sim)
-    total_kernel_sum = initialize_kernel_cache!(kernel_cache, masses, active_particles, kernel)
-
-    component_caches = nothing
-    component_sums = nothing
-    if parts !== nothing
-        component_caches = [zeros(Float64, cfg.n_sim, cfg.n_sim) for _ in 1:3]
-        component_sums = initialize_component_caches!(
-            component_caches, masses, active_particles, parts)
-    end
-
-    save_times = save_times_for_case(cfg)
-    records = Vector{Any}(undef, length(save_times))
-    current_time = Float64(cfg.tspan[1])
-
-    for save_idx in eachindex(save_times)
-        save_time = save_times[save_idx]
-        while active_particles >= 2 && total_kernel_sum > 0.0
-            total_rate = total_kernel_sum / cfg.volume
-            next_time = current_time - log(rand()) / total_rate
-            next_time > save_time && break
-
+function direct_coagulation_records(cfg, initial_masses, kernel, initial)
+    masses = [μ[1] for μ in initial_masses]
+    n = length(masses)
+    particles, pairs,
+    rows = copy(initial.particles), copy(initial.pairs), copy(initial.rows)
+    sums = sum(rows)
+    times = save_times_for_case(cfg)
+    records = Vector{Any}(undef, length(times))
+    current_time = first(times)
+    for (idx, time) in enumerate(times)
+        while n >= 2 && total_kernel(sums) > 0
+            total = total_kernel(sums)
+            next_time = current_time - log(rand()) / (total / cfg.volume)
+            next_time > time && break
             current_time = next_time
-            i, j = sample_pair_from_cache(kernel_cache, active_particles, total_kernel_sum)
-            active_particles = update_after_coagulation!(
-                kernel_cache,
-                component_caches,
-                masses,
-                active_particles,
-                kernel,
-                parts,
-                i,
-                j
-            )
-            total_kernel_sum = sum_upper(kernel_cache, active_particles)
-            if component_caches !== nothing
-                component_sums = component_sums_from_caches(component_caches, active_particles)
-            end
+            i, j = sample_pair(pairs, rows, n, total)
+            merge_pair!(kernel, masses, particles, pairs, rows, n, i, j)
+            n -= 1
+            sums = sum(@view rows[1:n])
         end
-        current_time = save_time
-        records[save_idx] = coagulation_record(
-            save_time, masses, active_particles, cfg, component_sums)
+        current_time = time
+        records[idx] = coagulation_record(time, masses, n, cfg, sums)
     end
-
     return records
 end
 
-function run_replicate!(case_group, cfg, replicate_idx)
+function write_replicate!(case_group, cfg, replicate_idx, dry_diameter_initial, records)
     process_seed = cfg.seed_base + replicate_idx
-    particles = cfg.build_particles(cfg.initial_seed)
-    Random.seed!(process_seed)
-    dry_diameter_initial = diameters_from_masses(particles, cfg.densities)
-    records = direct_coagulation_records(cfg, particles)
-
     rep_group = create_replicate_group(case_group, replicate_idx)
     seed_attrs = Dict{String, Any}(
         "initial_seed" => cfg.initial_seed,
         "process_seed" => process_seed,
         "seed" => process_seed
     )
-    _write_attrs!(rep_group, seed_attrs)
     write_records_common!(
         rep_group,
         records,
@@ -448,33 +304,43 @@ end
 
 function run_case!(file, cfg, n_replicates)
     case_group = ensure_case_group(file, cfg.name; attrs_dict = case_attributes(cfg))
-    for replicate_idx in 1:n_replicates
-        run_replicate!(case_group, cfg, replicate_idx)
+    kernel = cfg.build_kernel()
+    particles = cfg.build_particles(cfg.initial_seed)
+    diameters = diameters_from_masses(particles, cfg.densities)
+    initial = initial_cache(kernel, particles)
+    write_lock = ReentrantLock()
+    Threads.@threads :dynamic for idx in 1:n_replicates
+        Random.seed!(cfg.seed_base + idx)
+        records = direct_coagulation_records(cfg, particles, kernel, initial)
+        lock(write_lock) do
+            write_replicate!(case_group, cfg, idx, diameters, records)
+            @info "Saved coagulation replicate" case=cfg.name replicate=idx
+        end
     end
     return nothing
 end
 
-function main()
+function main(h5_path = joinpath(example_data_dir(), SINGLE_COMPONENT_BASENAME * ".h5"))
+    ispath(h5_path) &&
+        throw(ArgumentError("Refusing to overwrite $h5_path. Supply a new HDF5 path."))
     n_replicates = example_replicates()
-    h5_path = joinpath(example_data_dir(), SINGLE_COMPONENT_BASENAME * ".h5")
-    recreate_h5(
-        h5_path;
-        scene_name = SINGLE_COMPONENT_BASENAME,
-        n_replicates = n_replicates,
-        notes = "Single-component aerosol Brownian and cloud composite coagulation simulations."
-    )
-
-    cases = (build_aerosol_case(), build_cloud_case())
-    h5open(h5_path, "r+") do file
-        for cfg in cases
-            run_case!(file, cfg, n_replicates)
+    parent = mkpath(dirname(abspath(h5_path)))
+    mktempdir(parent) do stage
+        temporary = joinpath(stage, basename(h5_path))
+        recreate_h5(temporary; scene_name = SINGLE_COMPONENT_BASENAME,
+            n_replicates = n_replicates,
+            notes = "Single-component aerosol Brownian and cloud composite coagulation simulations.")
+        h5open(temporary, "r+") do file
+            for cfg in (build_aerosol_case(), build_cloud_case())
+                run_case!(file, cfg, n_replicates)
+            end
         end
+        mv(temporary, h5_path)
     end
-
     println("Wrote single-component coagulation simulations to $h5_path")
     return h5_path
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    main()
+    isempty(ARGS) ? main() : main(only(ARGS))
 end
