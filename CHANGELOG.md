@@ -17,15 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sample_upper_pair` selects an unordered pair from upper-triangular
   collision weights with one uniform draw (#56).
 
-### Fixed
-- `LocalMajorant` now refreshes the collision bound at the merged particle's
-  actual position when removing its partner moves it out of the last active
-  slot. Regression tests cover both orders of the colliding pair (#54).
-- The split activation example uses QNDF with mass-scale tolerances to avoid
-  negative volumes during stiff water uptake.
-- The condensation regression uses mass-scale tolerances. The parcel competition
-  check uses the same particles in the separate and combined runs.
-
 ### Breaking changes and compatibility
 - Requires JumpProcesses 9.16.1 or later in the 9.x series. Use
   `VariableRateDirect` through `ParticleProblem` with continuous drifts,
@@ -34,6 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - This version retains the v0.14.0 Brownian and Ayala formulas. The
   standard composite kernel can count differential settling twice.
   Use v0.16.0 for corrected collision rates and the manuscript examples.
+
+## [0.14.1] - 2026-12-28
+
+### Fixed
+- `LocalMajorant` now refreshes the collision bound at the merged particle's
+  actual position when removing its partner moves it out of the last active
+  slot. Regression tests cover both orders of the colliding pair (#54).
+- The split activation example uses QNDF with mass-scale tolerances to avoid
+  negative volumes during stiff water uptake.
+- The condensation regression uses mass-scale tolerances. The parcel competition
+  check uses the same particles in the separate and combined runs.
 
 ## [0.14.0] - 2026-10-14
 
@@ -558,5 +560,6 @@ changes — the minor bump marks the milestone.
 [0.12.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.11.0...v0.12.0
 [0.13.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.12.0...v0.13.0
 [0.14.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.13.0...v0.14.0
-[0.15.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.0...v0.15.0
+[0.14.1]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.0...v0.14.1
+[0.15.0]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.14.1...v0.15.0
 [unreleased]: https://github.com/VANvonZHANG/StochParticles.jl/compare/v0.15.0...HEAD
