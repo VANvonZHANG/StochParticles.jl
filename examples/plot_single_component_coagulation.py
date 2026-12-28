@@ -17,8 +17,7 @@ from matplotlib.colors import Normalize
 
 from analysis.coagulation_analysis import (
     effective_number_loss_rate,
-    kernel_fraction_series,
-    kernel_total_bars,
+    integrated_kernel_fractions,
     normalized_number,
 )
 from analysis.figure_style import (
@@ -65,8 +64,8 @@ PANEL_PATHS = {
 
 KERNEL_COLORS = {
     "Brownian": PALETTE["brownian"],
-    "Gravitational": PALETTE["gravitational"],
-    "Turbulent": PALETTE["turbulent"],
+    "Still-air gravity": PALETTE["gravitational"],
+    "Turbulence increment": PALETTE["turbulent"],
 }
 
 KDE_MAX_BANDWIDTH_DEX = 0.06
@@ -317,64 +316,30 @@ def plot_relative_kernel_strength(
     ax.set_yscale("log")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylabel("Relative effective kernel strength")
-    ax.set_title("Relative kernel strength", pad=4)
+    ax.set_ylabel("Relative number-loss rate")
+    ax.set_title("Number-loss rate relative to aerosol", pad=4)
     ax.grid(True, axis="y", which="both", color="#d9d9d9", lw=0.45, alpha=0.7)
 
 
-def _kernel_composition_rows(cloud_reps: list[ReplicateData]) -> dict[str, np.ndarray]:
-    cloud_totals = kernel_total_bars(cloud_reps)
-    n_reps = max(len(cloud_reps), 1)
-    return {
-        "Brownian": np.concatenate(
-            [np.ones(1, dtype=float), np.asarray(cloud_totals["Brownian"], dtype=float)]
-        ),
-        "Gravitational": np.concatenate(
-            [np.zeros(1, dtype=float), np.asarray(cloud_totals["Gravitational"], dtype=float)]
-        ),
-        "Turbulent": np.concatenate(
-            [np.zeros(1, dtype=float), np.asarray(cloud_totals["Turbulent"], dtype=float)]
-        ),
-        "_case_index": np.concatenate([np.zeros(1, dtype=int), np.ones(n_reps, dtype=int)]),
-    }
-
-
-def plot_kernel_composition(ax, cloud_reps: list[ReplicateData]):
-    labels = ["Aerosol", "Cloud"]
-    components = ["Brownian", "Gravitational", "Turbulent"]
-    rows = _kernel_composition_rows(cloud_reps)
-    case_index = rows["_case_index"]
-    x = np.arange(len(labels))
-    bottom = np.zeros(len(labels), dtype=float)
-
-    for component in components:
-        values = np.asarray(rows[component], dtype=float)
-        means = np.array(
-            [
-                float(np.nanmean(values[case_index == case_idx]))
-                for case_idx in range(len(labels))
-            ]
-        )
+def plot_kernel_composition(ax, aerosol_reps: list[ReplicateData], cloud_reps: list[ReplicateData]):
+    cases = [integrated_kernel_fractions(reps) for reps in (aerosol_reps, cloud_reps)]
+    x = np.arange(len(cases))
+    positive = np.zeros(len(cases))
+    negative = np.zeros(len(cases))
+    for label, color in KERNEL_COLORS.items():
+        means = 100.0 * np.array([np.nanmean(case[label]) for case in cases])
         ax.bar(
-            x,
-            means,
-            bottom=bottom,
-            color=KERNEL_COLORS[component],
-            alpha=0.86,
-            width=0.58,
-            edgecolor="white",
-            linewidth=0.6,
-            label=component,
+            x, means, bottom=np.where(means >= 0, positive, negative),
+            color=color, alpha=0.86, width=0.58, label=label,
         )
-        bottom += means
+        positive += np.maximum(means, 0)
+        negative += np.minimum(means, 0)
 
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels)
-    ax.set_ylabel("Time-averaged kernel fraction")
-    ax.set_ylim(0.0, 1.02)
-    ax.set_title("Kernel composition", pad=4)
+    ax.set_xticks(x, ["Aerosol", "Cloud"])
+    ax.set_ylabel("Share of integrated collision rate (%)")
+    ax.axhline(0, color="#555555", lw=0.5)
     ax.grid(True, axis="y", color="#d9d9d9", lw=0.45, alpha=0.7)
-    ax.legend(loc="upper right", frameon=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=2, frameon=False)
 
 
 def _finish_standalone(fig, ax, label: str, path):
@@ -441,7 +406,7 @@ def save_standalone_panels(aerosol_reps: list[ReplicateData], cloud_reps: list[R
             ),
         ),
         ("g", lambda ax, fig: plot_relative_kernel_strength(ax, aerosol_reps, cloud_reps)),
-        ("h", lambda ax, fig: plot_kernel_composition(ax, cloud_reps)),
+        ("h", lambda ax, fig: plot_kernel_composition(ax, aerosol_reps, cloud_reps)),
     ]
 
     for label, plotter in panel_specs:
@@ -507,7 +472,7 @@ def save_composite(aerosol_reps: list[ReplicateData], cloud_reps: list[Replicate
         xlabel="Time (s)",
     )
     plot_relative_kernel_strength(axes["g"], aerosol_reps, cloud_reps)
-    plot_kernel_composition(axes["h"], cloud_reps)
+    plot_kernel_composition(axes["h"], aerosol_reps, cloud_reps)
 
     for label, ax in axes.items():
         add_panel_label(ax, label)

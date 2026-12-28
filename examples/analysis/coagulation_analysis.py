@@ -26,34 +26,21 @@ def normalized_diameter(
     return time, _normalize_rows(rows)
 
 
-def kernel_fraction_series(
-    reps: list[ReplicateData],
-) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    names = {
-        "Brownian": "kernel_fraction_brownian",
-        "Gravitational": "kernel_fraction_gravitational",
-        "Turbulent": "kernel_fraction_turbulent",
+def integrated_kernel_fractions(reps: list[ReplicateData]) -> dict[str, np.ndarray]:
+    """Integrate each signed rate on its replicate's save grid, then normalize."""
+    fields = {
+        "Brownian": "rate_brownian",
+        "Still-air gravity": "rate_gravity_still",
+        "Turbulence increment": "rate_turbulence_increment",
     }
-    series: dict[str, np.ndarray] = {}
-    time: np.ndarray | None = None
-    for label, array_name in names.items():
-        current_time, rows = stack_common_time(reps, array_name)
-        if time is None:
-            time = current_time
-        series[label] = rows
-    return np.array([], dtype=float) if time is None else time, series
-
-
-def kernel_total_bars(reps: list[ReplicateData]) -> dict[str, np.ndarray]:
-    time, series = kernel_fraction_series(reps)
-    totals: dict[str, np.ndarray] = {}
-    duration = float(time[-1] - time[0]) if time.size > 1 else 0.0
-    for label, rows in series.items():
-        if time.size > 1 and duration > 0:
-            totals[label] = np.trapezoid(rows, time, axis=1) / duration
-        else:
-            totals[label] = np.nanmean(rows, axis=1)
-    return totals
+    fractions = {label: [] for label in fields}
+    for rep in reps:
+        time = rep.arrays["time"]
+        total = np.trapezoid(rep.arrays["rate_total"], time)
+        for label, field in fields.items():
+            value = np.trapezoid(rep.arrays[field], time) / total if total > 0 else np.nan
+            fractions[label].append(value)
+    return {label: np.asarray(values) for label, values in fractions.items()}
 
 
 def effective_number_loss_rate(reps: list[ReplicateData]) -> np.ndarray:

@@ -28,7 +28,8 @@ const FAST_FILES = ["test_particle_system.jl", "test_process_trait.jl",
 const SLOW_FILES = ["test_coagulation.jl", "test_local_majorant.jl",
     "test_integration.jl", "test_mixing_state.jl", "test_gcvi.jl",
     "test_synthetic_population.jl", "test_parcel_coupling.jl",
-    "test_activation_comparison_example_config.jl", "test_plotting.jl",
+    "test_activation_comparison_example_config.jl",
+    "test_single_component_pairs.jl", "test_plotting.jl",
     "test_brownian_precision.jl"]
 
 @testset "StochParticles.jl" begin
