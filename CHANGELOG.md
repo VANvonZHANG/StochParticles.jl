@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LocalMajorant` now refreshes the collision bound at the merged particle's
   actual position when removing its partner moves it out of the last active
   slot. Regression tests cover both orders of the colliding pair (#54).
+- The split activation example uses QNDF with mass-scale tolerances to avoid
+  negative volumes during stiff water uptake.
 - The condensation regression uses mass-scale tolerances. The parcel competition
   check uses the same particles in the separate and combined runs.
 
