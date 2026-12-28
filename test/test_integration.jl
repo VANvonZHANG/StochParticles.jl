@@ -72,7 +72,7 @@ using Random
         @test sys.n_active == sys.n_sim
     end
 
-    @testset "QSSA condensation: no negative masses" begin
+    @testset "Kinetic condensation: no negative masses" begin
         T0 = 293.15
         V = 1.0e-6
         n_sim = 200
@@ -82,11 +82,7 @@ using Random
         n_aitken = div(n_sim, 2)
         n_accum = n_sim - n_aitken
 
-        # Frozen seed: lognormal_masses samples unseeded, so this guard used to
-        # pass/fail by lottery. Seed 29 is the worst of a 60-seed sweep — its
-        # accum lower tail contains a tiny-dry-mass particle whose activation
-        # transient undershoots to m_w ≈ -1.8e-13 kg before recovering (end
-        # state positive). Unmasked 2026-10-13 by the thermal-resistance fix.
+        # Include small dry particles that make the activation transient stiff.
         Random.seed!(29)
         particles_aitken = lognormal_masses(n_aitken, 3.0e-8, 1.6, densities)
         particles_accum = lognormal_masses(n_accum, 1.2e-7, 1.8, densities)
@@ -108,21 +104,17 @@ using Random
         prob = ParticleProblem(particles, V, gas_fn, (cond,);
             tspan = (0.0, 60.0), n_sim = n_sim)
 
-        sol = solve(prob, Tsit5(); saveat = 0.0:10.0:60.0)
+        # Resolve water masses in kg with the same tolerances as the
+        # continuous condensation example.
+        sol = solve(prob, QNDF(); abstol = 1e-26, reltol = 1e-6, saveat = 0.0:10.0:60.0)
 
         @test sol.retcode == ReturnCode.Success
-        # The guard's teeth target QSSA runaway (catastrophic negatives);
-        # bounded RK undershoot during an activation transient recovers by
-        # the next step, so intermediate states get a -1e-12 kg floor while
-        # the end state — what downstream consumers read — stays strictly
-        # non-negative.
+        @test sol.t == collect(0.0:10.0:60.0)
         for u in sol.u
             for i in 1:n_sim
-                @test u[(i - 1) * 2 + h2o_idx] >= -1.0e-12
+                @test u[(i - 1) * 2 + h2o_idx] >= 0.0
+                @test u[(i - 1) * 2 + 1] == particles[i][1]
             end
-        end
-        for i in 1:n_sim
-            @test sol.u[end][(i - 1) * 2 + h2o_idx] >= 0.0
         end
     end
 end
