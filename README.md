@@ -24,34 +24,49 @@ Pkg.add(url="https://github.com/VANvonZHANG/StochParticles.jl")
 
 ## Quick Start
 
-Simulate a population of particles undergoing condensation and Brownian coagulation:
+Simulate continuous condensation and Brownian coagulation in a fixed volume.
+Use `VariableRateDirect()` when growth changes the collision rate between events.
 
 ```julia
 using StochParticles
 using StaticArrays
 using OrdinaryDiffEq
+using Random: Xoshiro
 
-# Define physics processes
-cond = CondensationProcess((μ, g, t) -> -0.01 .* μ)
-kernel = BrownianKernel(293.15, 101325.0, SVector(1800.0))  # T, p, ρ
-coag = CoagulationProcess(kernel, GlobalMajorant())
+cond = CondensationProcess((μ, g, t) -> 0.01 .* μ)
+kernel = BrownianKernel(293.15, 101325.0, SVector(1800.0))
+coag = NonCNMCCoagulationProcess(kernel, VariableRateDirect())
 
-# Initial conditions: 50 particles, each 1 fg of species 1
-particles = fill(SVector(1.0e-15), 50)
+particles = fill(SVector(1.0e-18), 50)
 gas_fn = t -> SVector(0.0)
 
-# Assemble and solve the PDMP
-prob = ParticleProblem(particles, 1.0, gas_fn, (cond, coag);
-                       tspan=(0.0, 10.0), n_sim=50)
-sol = solve(prob, Tsit5())
+prob = ParticleProblem(particles, 1.0e-12, gas_fn, (cond, coag);
+    tspan = (0.0, 10.0), rng = Xoshiro(42))
+sol = solve(prob, QNDF(); abstol = 1e-26, reltol = 1e-7, dtmax = 0.5)
 
-# Post-process: compute diagnostic moments
-sys = prob.prob.p
+sys = sol.prob.p
 A_val = species_val(sys)
 u_final = sol.u[end]
 println("Number concentration: ", number_concentration(sys), " particles/m³")
 println("Mass concentration:   ", mass_concentration(u_final, A_val, sys), " kg/m³")
 ```
+
+`ParticleProblem` builds one SciML `VariableRateJump`. `VR_Direct()` integrates
+the sum of the active pair kernels divided by the volume along the full ODE
+solution. Each event selects a pair in proportion to its kernel at that time,
+adds the component masses and removes one particle. The last particle keeps growing.
+
+Use one `NonCNMCCoagulationProcess` with any continuous drifts and start at
+time zero. This strategy excludes CNMC, emission, dilution and `solve_split`.
+Build a fresh problem and seeded RNG for each replicate. Check convergence
+by reducing `dtmax` as well as tightening the ODE tolerances. `saveat` controls
+output times only. The solver also saves the state after each jump.
+
+At each event, `StochParticles.sample_upper_pair` uses a single uniform
+draw to select an upper-triangular row and then the partner within that row.
+The variable-rate process rebuilds the row sums at the event and revisits
+only the selected row. Quadrature uses the instantaneous rate throughout
+each interval between collisions.
 
 ## API Overview
 
@@ -68,6 +83,7 @@ println("Mass concentration:   ", mass_concentration(u_final, A_val, sys), " kg/
 |---------|------|-----------|
 | `CondensationProcess` | ODE drift | Condensational growth/evaporation |
 | `CoagulationProcess` | Stochastic jump | Particle-particle coagulation |
+| `NonCNMCCoagulationProcess` | Stochastic jump | Coagulation at fixed volume with a decreasing particle count |
 | `EmissionProcess` | Stochastic jump | Particle emission/injection |
 | `DilutionProcess` | Stochastic jump | Dilution (death) + entrainment (birth) |
 

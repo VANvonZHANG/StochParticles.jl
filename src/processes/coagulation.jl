@@ -488,6 +488,16 @@ Simple but can have low acceptance rate for broad size distributions.
 struct GlobalMajorant <: CoagulationSampling end
 
 """
+    VariableRateDirect()
+
+Use `NonCNMCCoagulationProcess(kernel, VariableRateDirect())` when continuous
+growth changes collision rates. `ParticleProblem` integrates the total rate
+with `VR_Direct()` and draws one unordered pair at each event. The volume
+stays fixed. This strategy requires a zero start time and no other jumps.
+"""
+struct VariableRateDirect <: CoagulationSampling end
+
+"""
     compute_majorant(sampling, kernel, u, sys) -> Float64
 
 Compute the majorant kernel value K_max ≥ K(μ_i, μ_j) for all active pairs.
@@ -599,6 +609,8 @@ CNMC merge policy); returns the number of accepted events.
 """
 function step_coagulation!(u::Vector{Float64}, sys::ParticleSystem{A},
         process, dt::Real) where {A}
+    process.sampling isa VariableRateDirect &&
+        throw(ArgumentError("VariableRateDirect requires continuous ParticleProblem integration"))
     sys.n_active < 2 && return 0
     kernel = process.kernel
     bounds = local_majorant_bounds(kernel, u, sys)
@@ -695,6 +707,8 @@ Create a SciML ConstantRateJump for the coagulation process using
 the Majorant/Null-event method.
 """
 function make_coagulation_jump(kernel, sampling)
+    sampling isa VariableRateDirect &&
+        throw(ArgumentError("VariableRateDirect requires NonCNMCCoagulationProcess"))
     rate = (u, p, t) -> begin
         if p.n_active < 2
             return 0.0
@@ -735,8 +749,11 @@ end
 
 """
     make_non_cnmc_coagulation_jump(kernel, sampling) -> ConstantRateJump
+    make_non_cnmc_coagulation_jump(kernel, VariableRateDirect(); rng) -> VariableRateJump
 
 Create a coagulation jump without CNMC cloning or volume rescaling.
+With `VariableRateDirect()`, use `ParticleProblem` to select `VR_Direct()`
+and share the clock's random number generator with the pair sampler.
 """
 function make_non_cnmc_coagulation_jump(kernel, sampling)
     rate = (u, p, t) -> begin
@@ -816,6 +833,55 @@ function sample_upper_pair(rng, n, total, row_weight, pair_weight)
     i, offset = _weighted_bin(1:(n - 1), row_weight, target, scale)
     j, _ = _weighted_bin((i + 1):n, j -> pair_weight(i, j), offset, scale)
     return i, j
+end
+
+# Prepare single-particle properties once per state, including the left
+# limit of an event. The resulting evaluator is valid only at that state.
+function variable_rate_pair_weight(kernel, u, p)
+    A = species_val(p)
+    return (i, j) -> kernel(get_particle(u, i, A), get_particle(u, j, A))
+end
+
+@inline function _checked_pair_weight(weight, i, j)
+    k = weight(i, j)
+    isfinite(k) && k >= 0 ||
+        throw(DomainError(k, "invalid coagulation kernel for pair ($i, $j)"))
+    return k
+end
+
+function make_non_cnmc_coagulation_jump(kernel, ::VariableRateDirect;
+        rng = Random.default_rng())
+    function rate(u, p, t)
+        weight = variable_rate_pair_weight(kernel, u, p)
+        n = p.n_active
+        total = 0.0
+        # Preserve the original quadrature summation order.
+        for i in 1:(n - 1), j in (i + 1):n
+
+            total += _checked_pair_weight(weight, i, j)
+        end
+        λ = total / p.volume
+        isfinite(λ) || throw(DomainError(λ, "nonfinite coagulation rate"))
+        return λ
+    end
+
+    function affect!(integrator)
+        u, p = integrator.u, integrator.p
+        n = p.n_active
+        weight = variable_rate_pair_weight(kernel, u, p)
+        rows = zeros(n - 1)
+        for i in eachindex(rows)
+            for j in (i + 1):n
+                rows[i] += _checked_pair_weight(weight, i, j)
+            end
+        end
+        i, j = sample_upper_pair(rng, n, sum(rows), i -> rows[i], weight)
+        non_cnmc_coagulate!(u, p, species_val(p), i, j)
+        u_modified!(integrator, true)
+        return nothing
+    end
+
+    return VariableRateJump(rate, affect!)
 end
 
 function apply_coagulation_merge!(

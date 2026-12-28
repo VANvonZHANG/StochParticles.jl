@@ -55,7 +55,7 @@ function make_ode_func(processes::Tuple)
             end
         end
         # Zero out inactive particle slots (A-length writes; tail untouched)
-        if n < p.n_sim && n > 0
+        if n < p.n_sim
             zero_μ = zero(get_particle(u, 1, A))
             for i in (n + 1):(p.n_sim)
                 set_particle!(du, i, A, zero_μ)
@@ -114,6 +114,11 @@ end
 
 # ---- Per-process jump collection ----
 
+_process_jumps(proc::PhysicsProcess, sys, rng) = _process_jumps(proc, sys)
+function _process_jumps(proc::NonCNMCCoagulationProcess{K, VariableRateDirect},
+        sys, rng) where {K}
+    (make_non_cnmc_coagulation_jump(proc.kernel, proc.sampling; rng),)
+end
 _process_jumps(::PhysicsProcess, sys) = ()
 function _process_jumps(proc::CoagulationProcess, sys)
     (make_coagulation_jump(proc.kernel, proc.sampling),)
@@ -125,20 +130,21 @@ _process_jumps(proc::EmissionProcess, sys) = (make_emission_jump(proc),)
 _process_jumps(proc::DilutionProcess, sys) = make_dilution_jumps(proc)
 
 """
-    collect_all_jumps(processes::Tuple, sys) -> Tuple
+    collect_all_jumps(processes::Tuple, sys, rng) -> Tuple
 
 Collect all jumps from all processes into a tuple for JumpProblem construction.
 """
-function collect_all_jumps(processes::Tuple, sys)
+function collect_all_jumps(processes::Tuple, sys, rng = Random.default_rng())
     jumps = []
     for proc in processes
-        append!(jumps, _process_jumps(proc, sys))
+        append!(jumps, _process_jumps(proc, sys, rng))
     end
     return Tuple(jumps)
 end
 
 """
-    ParticleProblem(particles, volume, gas_phase_fn, processes; tspan, n_sim)
+    ParticleProblem(particles, volume, gas_phase_fn, processes;
+                    tspan, n_sim, rng, jac_prototype)
 
 Construct a SciML JumpProblem representing the PDMP for particle simulation.
 
@@ -150,6 +156,10 @@ Construct a SciML JumpProblem representing the PDMP for particle simulation.
 - `tspan` — (t_start, t_end)
 - `n_sim` — particle-slot capacity; for CNMC this is also the target count.
   Default: length(particles)
+- `rng` controls the event clock and pair selection for `VariableRateDirect()`.
+  Construct a fresh problem with a seeded RNG for each replicate.
+- `jac_prototype` optionally provides the Jacobian structure of the full ODE
+  state, including unused slots and the parcel tail when present.
 
 # Returns
 - `JumpProblem` ready for `solve(prob, Tsit5())`
@@ -163,9 +173,14 @@ function ParticleProblem(
         gas_phase_fn,
         processes::Tuple{Vararg{PhysicsProcess}};
         tspan = (0.0, 3600.0),
-        n_sim = length(particles)
+        n_sim = length(particles),
+        rng = Random.default_rng(),
+        jac_prototype = nothing
 ) where {A}
+    n_sim >= length(particles) ||
+        throw(ArgumentError("n_sim must accommodate all initial particles"))
     sys = ParticleSystem(Val(A), n_sim, volume, gas_phase_fn)
+    sys.n_active = length(particles)
     u0 = make_u0(particles)
 
     # Pad u0 to n_sim if needed
@@ -183,12 +198,20 @@ function ParticleProblem(
     end
 
     ode_func! = make_ode_func(processes)
-    jumps = collect_all_jumps(processes, sys)
-
-    oprob = ODEProblem(ode_func!, u0, tspan, sys)
-    jprob = JumpProblem(oprob, Direct(), jumps...)
-
-    return jprob
+    rhs = isnothing(jac_prototype) ? ode_func! : ODEFunction(ode_func!; jac_prototype)
+    jumps = collect_all_jumps(processes, sys, rng)
+    variable = any(j -> j isa VariableRateJump, jumps)
+    oprob = ODEProblem(rhs, u0, variable ? float.(tspan) : tspan, sys)
+    if variable
+        length(jumps) == 1 ||
+            throw(ArgumentError("VariableRateDirect supports one jump and drift processes"))
+        isfinite(volume) && volume > 0 ||
+            throw(ArgumentError("VariableRateDirect requires finite positive volume"))
+        iszero(first(tspan)) && last(tspan) > 0 ||
+            throw(ArgumentError("VR_Direct requires a forward interval starting at zero"))
+        return JumpProblem(oprob, Direct(), jumps...; vr_aggregator = VR_Direct(), rng)
+    end
+    return JumpProblem(oprob, Direct(), jumps...; rng)
 end
 
 """
@@ -235,6 +258,8 @@ function solve_split(particles::Vector{SVector{A, Float64}},
     coag = nothing
     for p in processes
         if p isa CoagulationProcess || p isa NonCNMCCoagulationProcess
+            p.sampling isa VariableRateDirect &&
+                throw(ArgumentError("VariableRateDirect requires continuous ParticleProblem integration"))
             coag === nothing ||
                 throw(ArgumentError("solve_split supports at most one coagulation process"))
             coag = p
@@ -270,6 +295,8 @@ function solve_split(particles::Vector{SVector{A, Float64}},
         t_next = min(t0 + k * dt_split, t_end)
         oprob = ODEProblem(ode_rhs, u, (t_prev, t_next), sys)
         sol = solve(oprob, solver; solver_opts...)
+        sol.retcode == ReturnCode.Success && sol.t[end] == t_next ||
+            error("Drift solve failed on ($t_prev, $t_next), stopped at $(sol.t[end]) with $(sol.retcode)")
         u = copy(sol.u[end])
         # mirror the accepted parcel state into the driver-facing box
         # (the RHS itself reads the tail directly — no in-solver box access)

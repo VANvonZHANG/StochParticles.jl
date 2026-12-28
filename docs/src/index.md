@@ -1,9 +1,10 @@
 # StochParticles.jl
 
-```@setup
+```@setup quickstart
 using StochParticles
 using StaticArrays
 using OrdinaryDiffEq
+using Random: Xoshiro
 ```
 
 A SciML-native Julia framework for particle-resolved Monte Carlo simulation of aerosol and colloidal population dynamics.
@@ -42,18 +43,24 @@ Pkg.add(url="https://github.com/VANvonZHANG/StochParticles.jl")
 
 ## Quick Start
 
-```@repl
-cond = CondensationProcess((μ, g, t) -> -0.01 .* μ)
-kernel = BrownianKernel(293.15, 101325.0, SVector(1800.0))
-coag = CoagulationProcess(kernel, GlobalMajorant())
+Use a variable rate when condensation changes the Brownian kernel between events.
+Each collision removes one particle and leaves the volume unchanged.
 
-particles = fill(SVector(1.0e-15), 50)
+```@example quickstart
+cond = CondensationProcess((μ, g, t) -> 0.01 .* μ)
+kernel = BrownianKernel(293.15, 101325.0, SVector(1800.0))
+coag = NonCNMCCoagulationProcess(kernel, VariableRateDirect())
+
+particles = fill(SVector(1.0e-18), 50)
 gas_fn = t -> SVector(0.0)
 
-prob = ParticleProblem(particles, 1.0, gas_fn, (cond, coag);
-                       tspan=(0.0, 10.0), n_sim=50)
-sol = solve(prob, Tsit5())
+prob = ParticleProblem(particles, 1.0e-12, gas_fn, (cond, coag);
+    tspan = (0.0, 10.0), rng = Xoshiro(42))
+sol = solve(prob, QNDF(); abstol = 1e-26, reltol = 1e-7, dtmax = 0.5)
+sol.prob.p.n_active
 ```
+
+See [`VariableRateDirect`](@ref) for the supported process combinations.
 
 ## Unit Convention
 

@@ -22,7 +22,8 @@ TIER in ("fast", "full") || error("SP_TEST_TIER must be fast|full, got $TIER")
 const FAST_FILES = ["test_particle_system.jl", "test_process_trait.jl",
     "test_preset_species.jl", "test_condensation.jl", "test_kohler_critical_point.jl",
     "test_cnmc.jl", "test_emission.jl", "test_dilution.jl", "test_diagnostics.jl",
-    "test_upper_pair.jl", "test_io.jl", "test_env_source.jl", "parcel_test.jl",
+    "test_upper_pair.jl", "test_variable_rate_coagulation.jl", "test_io.jl",
+    "test_env_source.jl", "parcel_test.jl",
     "activation_diagnostics_test.jl", "ad_flux_test.jl", "ad_rhs_test.jl"]
 const SLOW_FILES = ["test_coagulation.jl", "test_local_majorant.jl",
     "test_integration.jl", "test_mixing_state.jl", "test_gcvi.jl",
