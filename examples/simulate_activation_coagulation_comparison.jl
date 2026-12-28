@@ -410,6 +410,8 @@ end
 
 function main(; cfg = ActivationComparisonConfig(), n_replicates = example_replicates(),
         h5_path = joinpath(example_data_dir(), ACTIVATION_BASENAME * ".h5"))
+    (ispath(h5_path) || islink(h5_path)) &&
+        throw(ArgumentError("Refusing to overwrite $h5_path. Supply a new HDF5 path."))
     mkpath(dirname(abspath(h5_path)))
     staged_path = tempname(dirname(abspath(h5_path)))
     recreate_h5(
@@ -439,7 +441,8 @@ function main(; cfg = ActivationComparisonConfig(), n_replicates = example_repli
                 @info "Completed activation pair" replicate_idx n_replicates
             end
         end
-        Base.Filesystem.rename(staged_path, h5_path)
+        # Fail atomically if another run created the output during simulation.
+        hardlink(staged_path, h5_path)
     finally
         rm(staged_path; force = true)
     end

@@ -105,6 +105,16 @@ end
         rec_coag)
 end
 
+@testset "Activation output preserves existing files" begin
+    mktempdir() do dir
+        path = joinpath(dir, "existing.h5")
+        write(path, "original")
+        @test_throws ArgumentError main(; h5_path = path, n_replicates = 1)
+        @test read(path, String) == "original"
+        @test readdir(dir) == ["existing.h5"]
+    end
+end
+
 @testset "Continuous activation and coagulation" begin
     paper = fig7_config()
     @test paper.n_sim == 1000
