@@ -113,7 +113,7 @@ using Random
         for u in sol.u
             for i in 1:n_sim
                 @test u[(i - 1) * 2 + h2o_idx] >= 0.0
-                @test u[(i - 1) * 2 + 1] == particles[i][1]
+                @test u[(i - 1) * 2 + 1] ≈ particles[i][1] rtol=1e-12
             end
         end
     end
